@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Minelike</title>
+<meta name="description" content="A minesweeper roguelite: dig up numbers for Chips, flag mines for Mult, then set them all off.">
+<meta name="theme-color" content="#24461a">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Minelike">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="preload" href="fonts/Rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="lawn" aria-hidden="true"></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<!-- Title -->
+<section id="scr-title" class="screen" aria-label="Title">
+  <div class="title-wrap">
+    <div class="logo" id="logo" role="img" aria-label="Minelike"></div>
+    <p class="tagline">Don't avoid the mines. <b>Collect them.</b></p>
+    <div class="title-btns">
+      <button class="btn go big" id="btn-continue" hidden>Continue run</button>
+      <button class="btn go big" id="btn-new">New run</button>
+      <div class="title-row">
+        <button class="btn" id="btn-howto">How to play</button>
+        <button class="btn" id="btn-settings-t">Settings</button>
+      </div>
+    </div>
+    <div class="title-stats" id="title-stats"></div>
+  </div>
+</section>
+
+<!-- Game -->
+<section id="scr-game" class="screen" aria-label="Game">
+  <div id="shake" class="game">
+    <header class="hud" id="hud">
+      <div class="hud-top">
+        <button class="icon-btn" id="btn-menu" aria-label="Menu"></button>
+        <button class="field-chip" id="field-chip" aria-label="Field details"></button>
+        <div class="timer" id="timer" hidden></div>
+        <div class="money" id="money" aria-live="polite">$0</div>
+      </div>
+      <div class="scorebar" id="scorebar">
+        <div class="score-line">
+          <div class="score-now"><span class="lbl">Score</span><b id="score">0</b></div>
+          <div class="score-goal"><span class="lbl">To beat</span><b id="target">0</b></div>
+        </div>
+        <div class="goal-bar"><i id="goal-fill"></i></div>
+        <div class="cm-row">
+          <div class="cm chips"><span class="lbl">Chips</span><b id="chips">0</b></div>
+          <span class="cm-x" aria-hidden="true">&times;</span>
+          <div class="cm mult"><span class="lbl">Mult</span><b id="mult">1</b></div>
+        </div>
+      </div>
+      <div class="res-row">
+        <div class="digs" id="digs" aria-label="Digs left"></div>
+        <div class="fuses" id="fuses" aria-label="Fuses left"></div>
+        <button class="det-btn" id="btn-det"></button>
+      </div>
+    </header>
+    <main class="board-area" id="board-area">
+      <div class="board-frame" id="board-frame">
+        <div class="board" id="board" role="grid" aria-label="Minefield"></div>
+      </div>
+      <div class="banner" id="banner" hidden></div>
+    </main>
+    <footer class="dock" id="dock">
+      <div class="jokers" id="jokers" aria-label="Your jokers"></div>
+      <div class="dock-row">
+        <div class="tools" id="tools" aria-label="Your tools"></div>
+        <button class="bag-btn" id="btn-bag" aria-label="Your bag of mines"></button>
+        <div class="mode" id="mode" role="group" aria-label="Tap to">
+          <button class="mode-b" data-mode="dig" aria-pressed="true"></button>
+          <button class="mode-b" data-mode="flag" aria-pressed="false"></button>
+        </div>
+      </div>
+    </footer>
+  </div>
+</section>
+
+<div id="modal-root"></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="rotate" aria-hidden="true"><div class="rot-card"><b>Turn your phone upright</b><span>Minelike plays in portrait on phones.</span></div></div>
+
+<script src="js/util.js"></script>
+<script src="js/data.js"></script>
+<script src="js/solver.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/ui-flow.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
