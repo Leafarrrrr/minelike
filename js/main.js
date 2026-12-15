@@ -143,11 +143,42 @@
     mines(type, n) { const S = UI.S; for (let k = 0; k < n; k++) S.bag.push({ uid: S.nextUid++, type: type || 'plain' }); UI.renderDock(); },
   };
 
+  // ---------------------------------------------------------------- no zooming
+  // iPhones can still zoom in on a quick double tap (tapping a number twice to chord is one) and stay zoomed
+  // until you pinch out. The board runs on pointer events, so its touches never need the browser's default.
+  function guardZoom() {
+    let lastEnd = 0, lastX = -99, lastY = -99;
+    document.addEventListener('touchend', (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      const x = t ? t.clientX : 0, y = t ? t.clientY : 0, now = Date.now();
+      const quick = now - lastEnd < 350 && Math.hypot(x - lastX, y - lastY) < 40;
+      lastEnd = now; lastX = x; lastY = y;
+      if (!e.cancelable || !e.target.closest) return;
+      if (e.target.closest('#board-area')) { e.preventDefault(); return; }
+      if (quick && !e.target.closest('button, input, select, textarea, a, label')) e.preventDefault();
+    }, { passive: false });
+    const inGame = () => $('#scr-game').classList.contains('on');
+    for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => { if (inGame()) e.preventDefault(); }, { passive: false });
+    document.addEventListener('dblclick', (e) => { if (e.target.closest && e.target.closest('#board-area')) e.preventDefault(); });
+    // If the page still ends up zoomed in, re-applying the viewport limits snaps it back.
+    const vv = window.visualViewport, meta = document.querySelector('meta[name="viewport"]');
+    if (!vv || !meta) return;
+    const base = meta.getAttribute('content');
+    let busy = false;
+    vv.addEventListener('resize', () => {
+      if (busy || vv.scale <= 1.02) return;
+      busy = true;
+      meta.setAttribute('content', base.replace('maximum-scale=1', 'maximum-scale=1.0001'));
+      setTimeout(() => { meta.setAttribute('content', base); busy = false; }, 400);
+    });
+  }
+
   // ---------------------------------------------------------------- boot
   function boot() {
     UI.P = loadProfile();
     FX.init();
     UI.initInput();
+    guardZoom();
     UI.applySettings();
     $('#btn-new').addEventListener('click', () => { SFX.unlock(); SFX.ui(); UI.startRun({}); });
     $('#btn-continue').addEventListener('click', () => { SFX.unlock(); SFX.ui(); continueRun(); });

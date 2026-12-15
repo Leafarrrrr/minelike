@@ -1,5 +1,5 @@
 /* Minelike offline cache. The game is fetched fresh when you're online and played from this cache when you're not. */
-const CACHE = 'minelike-v1';
+const CACHE = 'minelike-v2';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css', 'fonts/Rubik-latin.woff2',
   'js/util.js', 'js/data.js', 'js/solver.js', 'js/engine.js', 'js/icons.js', 'js/audio.js', 'js/fx.js',
