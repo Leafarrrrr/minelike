@@ -1,5 +1,5 @@
 /* Minelike offline cache. The game is fetched fresh when you're online and played from this cache when you're not. */
-const CACHE = 'minelike-v5';
+const CACHE = 'minelike-v6';
 const ART = [
   'bag', 'bomb', 'book', 'cart', 'coin', 'compass', 'dizzy', 'dusk', 'field', 'flag', 'gear', 'gold',
   'j-bearer', 'j-gambler', 'land-glass', 'land-gold', 'land-lucky', 'land-plain', 'land-twin',
@@ -8,9 +8,9 @@ const ART = [
 ];
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css', 'fonts/Rubik-latin.woff2',
-  'css/scenes.css', 'css/field.css', 'css/shop.css', 'fonts/LilitaOne-Regular.ttf', ...ART.map(id => `art/${id}.webp`),
+  'css/scenes.css', 'css/field.css', 'css/shop.css', 'css/payday.css', 'fonts/LilitaOne-Regular.ttf', ...ART.map(id => `art/${id}.webp`),
   'js/util.js', 'js/data.js', 'js/solver.js', 'js/engine.js', 'js/icons.js', 'js/audio.js', 'js/fx.js',
-  'js/ui.js', 'js/ui-flow.js', 'js/scenes.js', 'js/shop.js', 'js/main.js',
+  'js/ui.js', 'js/ui-flow.js', 'js/payday.js', 'js/scenes.js', 'js/shop.js', 'js/main.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];
 

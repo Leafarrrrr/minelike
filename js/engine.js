@@ -395,11 +395,11 @@
   // ---------------------------------------------------------------- money and the shop
   E.cashout = function (S) {
     const F = S.field, B = ML.BLINDS[S.blind], lines = [];
-    lines.push({ label: B.name + ' cleared', amount: B.reward });
+    lines.push({ kind: 'clear', label: B.name + ' cleared', amount: B.reward });
     const per = 1 + E.has(S, 'purse');
-    if (F.digsLeft > 0) lines.push({ label: F.digsLeft + ' unused dig' + (F.digsLeft > 1 ? 's' : '') + (per > 1 ? ' ($' + per + ' each)' : ''), amount: F.digsLeft * per });
+    if (F.digsLeft > 0) lines.push({ kind: 'digs', n: F.digsLeft, per, label: F.digsLeft + ' unused dig' + (F.digsLeft > 1 ? 's' : '') + (per > 1 ? ' ($' + per + ' each)' : ''), amount: F.digsLeft * per });
     const interest = Math.min(C.interestMax, Math.floor(Math.max(0, S.money) / C.interestPer));
-    if (interest > 0) lines.push({ label: 'Interest: $1 for every $5 you have (up to $5)', amount: interest });
+    if (interest > 0) lines.push({ kind: 'interest', label: 'Interest: $1 for every $5 you have (up to $5)', amount: interest });
     return { lines, total: lines.reduce((a, l) => a + l.amount, 0) };
   };
   E.collect = function (S) {

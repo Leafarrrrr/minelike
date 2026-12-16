@@ -189,6 +189,29 @@
     spade: [0.45, (o, out) => { hiss(o, out, { f: 1500, f1: 500, a: 0.02, d: 0.22, q: 1.3, peak: 0.8 }); tone(o, out, { t: 0.2, f: 150, f1: 60, bend: 0.07, d: 0.13, peak: 0.8 }); }],
     lit: [0.5, (o, out) => { hiss(o, out, { f: 3000, q: 1.2, a: 0.02, d: 0.4, peak: 0.6, am: 47 }); }],
     tick: [0.06, (o, out) => { modal(o, out, { f: 1900, parts: [[1, 1, 0.02], [1.7, 0.4, 0.012]] }); }],
+    // pay day: the packet slides under the window, the lines are inked, the PAID stamp slams, the strip tears
+    slide: [0.42, (o, out) => {
+      hiss(o, out, { f: 1300, f1: 2900, a: 0.03, d: 0.26, q: 0.75, peak: 0.55 });
+      hiss(o, out, { type: 'lowpass', f: 700, a: 0.02, d: 0.2, peak: 0.35 });
+      tone(o, out, { t: 0.27, f: 190, f1: 95, bend: 0.05, d: 0.09, peak: 0.55 });
+      hiss(o, out, { t: 0.27, type: 'lowpass', f: 1500, d: 0.04, peak: 0.4 });
+    }],
+    ink: [0.16, (o, out) => {
+      tone(o, out, { f: 330, f1: 150, bend: 0.03, d: 0.07, peak: 0.75 });
+      hiss(o, out, { type: 'lowpass', f: 1600, d: 0.03, peak: 0.5 });
+      modal(o, out, { f: 900, parts: [[1, 0.25, 0.02], [2.3, 0.12, 0.012]] });
+    }],
+    stamp: [0.7, (o, out) => {
+      tone(o, out, { f: 130, f1: 44, bend: 0.12, d: 0.32, peak: 1 });
+      modal(o, out, { f: 240, parts: [[1, 1, 0.13], [2.32, 0.55, 0.08], [3.9, 0.3, 0.05], [5.4, 0.18, 0.03]], peak: 0.8 });
+      hiss(o, out, { type: 'lowpass', f: 2200, f1: 400, d: 0.12, peak: 0.85 });
+      crackle(o, out, 7, 0.05, 0.004, 0.25);
+    }],
+    rip: [0.45, (o, out) => {
+      hiss(o, out, { f: 1700, f1: 4600, a: 0.012, d: 0.24, q: 1.3, peak: 0.85, am: 62 });
+      hiss(o, out, { type: 'highpass', f: 3200, a: 0.01, d: 0.2, peak: 0.35 });
+      crackle(o, out, 16, 0.24, 0, 0.35);
+    }],
   };
   const MIX = {
     dig: [0.8, 0.03], tile: [0.22, 0.02], rustle: [0.3, 0.04], flag: [0.55, 0.02], unflag: [0.4, 0], chord: [0.75, 0.04],
@@ -196,7 +219,7 @@
     xmult: [0.7, 0.12], joker: [0.5, 0.08], coin: [0.34, 0.12], money: [0.45, 0.12], total: [0.75, 0.12], finale: [0.9, 0.25],
     ui: [0.32, 0], select: [0.34, 0.05], bad: [0.42, 0], buy: [0.62, 0.15], sell: [0.5, 0.12], whoosh: [0.38, 0.08],
     win: [0.62, 0.25], lose: [0.55, 0.2], boss: [0.75, 0.25], sonar: [0.5, 0.3], probe: [0.45, 0.05], spade: [0.55, 0.04],
-    lit: [0.4, 0.02], tick: [0.3, 0],
+    lit: [0.4, 0.02], tick: [0.3, 0], slide: [0.42, 0.04], ink: [0.4, 0.03], stamp: [0.85, 0.1], rip: [0.55, 0.04],
   };
 
   function level1(buf) {
@@ -335,6 +358,10 @@
     spade() { play('spade', { gap: 60 }); },
     lit() { play('lit', { gap: 100 }); },
     tick(hi) { play('tick', { gap: 200, rate: hi ? 1.5 : 1 }); },
+    slide() { play('slide', { gap: 120 }); },
+    ink(k) { play('ink', { rate: climb((k || 0) * 2, -1), vary: 0.02, gap: 40 }); },
+    stamp() { play('stamp', { gap: 200 }); },
+    rip() { play('rip', { gap: 200 }); },
   };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'complete') setTimeout(bake, 400); else addEventListener('load', () => setTimeout(bake, 400));

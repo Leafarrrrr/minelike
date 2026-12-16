@@ -59,23 +59,7 @@
     } else if (S.phase === 'over') { UI.onRunEnd('lost'); UI.showRunOver(); }
   };
 
-  UI.showCashout = function () {
-    const S = UI.S, c = E.cashout(S), r = S.result;
-    UI.warmShop();
-    const html = `<h2>Field cleared</h2><p class="sub">You scored ${ML.fmt(r.score)}. You needed ${ML.fmt(r.target)}.</p>
-      <div class="lines">${c.lines.map((l, k) => `<div class="line" style="animation:sheetIn .3s ${0.08 * k + 0.1}s both"><span>${l.label}</span><b>+$${l.amount}</b></div>`).join('')}
-      <div class="line total"><span>Total</span><b>+$${c.total}</b></div></div>
-      ${r.money ? `<p class="sub">Your mines also paid $${r.money} as they went off.</p>` : ''}
-      <div class="modal-actions"><button class="btn go big" data-act="collect">${ML.icon('coin')} Collect $${c.total}</button></div>`;
-    const m = UI.modal(html, { dismiss: false });
-    c.lines.forEach((l, k) => setTimeout(() => SFX.coin(k * 2), 120 + 90 * k));
-    m.querySelector('[data-act="collect"]').addEventListener('click', () => {
-      if (S.phase !== 'won') return;
-      E.collect(S); SFX.money(); FX.pop($('#money'), 'bump', 350);
-      UI.renderHud(); UI.save();
-      UI.openShop();
-    });
-  };
+  // UI.showCashout (the pay packet) lives in payday.js.
 
   UI.nextField = function () {
     const S = UI.S;
