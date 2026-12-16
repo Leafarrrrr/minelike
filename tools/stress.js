@@ -11,6 +11,17 @@ const RUNS = +process.argv[2] || 150;
 let fails = 0, checks = 0;
 const ok = (cond, msg) => { checks++; if (!cond) { fails++; if (fails < 25) console.log('FAIL:', msg); } };
 
+for (const map of ML.MAPS) {
+  const S = E.newRun({ seed: 'MAP', map: map.id });
+  ok(S.map === map.id && S.bag.length === S.field.total, 'map and board size');
+  ok(S.bag.filter(m => m.type !== 'plain').length === map.count, 'map special mines');
+  E.dig(S, 27, 1);
+  ok(S.field.mine.filter(m => m === map.id).length === (map.count || 10), 'map mines placed');
+  const old = ML.clone(S);
+  delete old.map;
+  ok(E.upgradeSave(old).map === 'plain' && JSON.stringify(old.bag) === JSON.stringify(S.bag), 'keep legacy inventory');
+}
+
 // ---- 1. solver honesty on random partial views
 (function () {
   const st = { rng: 12345 };
@@ -131,6 +142,50 @@ function S0size(ante, bag, boss) {
     }
   }
   console.log('random play: ' + RUNS + ' runs, ' + fields + ' detonations, ' + booms + ' mines dug up, ' + shops + ' shops');
+})();
+
+// ---- old shops, fixed packs and single-transaction rewards
+(function () {
+  const S = E.newRun({ seed: 'SHOP' });
+  E.openShop(S);
+  const sh = S.shop;
+  ok(sh.jokers.map(o => o.id).join() === 'bearer,gambler' && sh.goods.length === 3, 'opening stock');
+  sh.goods[1].sold = true;
+  sh.rerolls = 2;
+  const packs = JSON.stringify(sh.packs), rng = S.rng;
+  delete sh.packs; delete sh.voucher;
+  const old = ML.clone(sh);
+  E.ensureShop(S);
+  ok(S.rng === rng && Object.keys(old).every(k => JSON.stringify(sh[k]) === JSON.stringify(old[k])), 'old stock changed');
+  ok(JSON.stringify(sh.packs) === packs && sh.packs.every(p => new Set(p.choices).size === 3), 'pack choices changed');
+  const reject = (...args) => {
+    const before = JSON.stringify(S);
+    ok(!E.buy(S, ...args).ok && JSON.stringify(S) === before, 'invalid purchase changed state: ' + args);
+  };
+  S.money = 3;
+  reject('pack', 0, 0); reject('voucher', 0);
+  ok(!E.reroll(S) && S.money === 3, 'unaffordable reroll');
+  S.money = 40;
+  reject('pack', 0); reject('pack', 1, 3); reject('unknown', 0);
+  ok(E.buy(S, 'voucher', 0).ok && S.money === 30 && E.rules(S).digs === ML.CONST.digs + 1, 'Overtime');
+  ok(E.reroll(S) && S.money === 25 && sh.rerolls === 3 && JSON.stringify(sh.packs) === packs, 'pack rerolled');
+  reject('voucher', 0);
+  const [mine, tool] = sh.packs;
+  ok(E.buy(S, 'pack', 0, 2).ok && S.money === 21 && S.bag.at(-1).type === mine.choices[2], 'mine pack');
+  reject('pack', 0, 1);
+  for (const id of ['probe', 'spade']) S.tools.push({ uid: S.nextUid++, id });
+  reject('pack', 1, 0);
+  const uid = S.tools[0].uid;
+  ok(E.moveTool(S, uid, 1) && S.tools[1].uid === uid && E.sellTool(S, uid) === 1 && !E.sellTool(S, uid), 'tool slots');
+  ok(E.buy(S, 'pack', 1, 0).ok && S.money === 17 && S.tools[1].id === tool.choices[0] && S.levels[tool.survey] === 2, 'tool pack');
+  const saved = ML.clone(S);
+  E.openShop(saved);
+  ok(JSON.stringify(saved) === JSON.stringify(S), 'reopening shop changed stock');
+  E.nextField(saved);
+  ok(saved.field.digsMax === ML.CONST.digs + 1 && E.rules(saved, 'short').digs === ML.CONST.digs - 1, 'bonus digs after resume');
+  E.openShop(saved);
+  const levels = saved.levels.slice();
+  ok(E.buy(saved, 'voucher', 0).ok && [1, 2].every(n => saved.levels[n] === levels[n] + 1), 'Field School');
 })();
 
 // ---- determinism: same seed and same moves give the same run

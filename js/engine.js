@@ -15,9 +15,10 @@
   // ---------------------------------------------------------------- run setup
   E.newRun = function (opts) {
     opts = opts || {};
+    const map = ML.mapFor(opts.map);
     const seed = String(opts.seed || ML.makeSeed()).toUpperCase().slice(0, 12);
     const S = {
-      v: 1, seed, rng: ML.hashSeed(seed),
+      v: 1, seed, map: map.id, rng: ML.hashSeed(seed),
       ante: 1, blind: 0, phase: 'intro', endless: false,
       money: C.startMoney, fuses: C.fuses, maxFuses: C.fuses,
       bag: [], jokers: [], tools: [],
@@ -27,14 +28,18 @@
       stats: { fields: 0, detonated: 0, best: 0, dug: 0, wrong: 0 },
       seen: { jokers: {}, bosses: {} },
     };
-    for (let k = 0; k < C.startMines; k++) S.bag.push({ uid: S.nextUid++, type: 'plain' });
+    S.bag = ML.startingBag(map).map(type => ({ uid: S.nextUid++, type }));
     const pool = ML.shuffle(S, ML.BOSS_IDS.slice());
     for (let a = 1; a < C.antes; a++) S.bosses.push(pool[(a - 1) % pool.length]);
     S.bosses.push('motherlode');
     E.startField(S);
     return S;
   };
-  E.upgradeSave = (S) => S;
+  E.upgradeSave = function (S) {
+    S.map = ML.mapFor(S.map).id;
+    E.ensureShop(S);
+    return S;
+  };
 
   E.bossId = function (S) {
     if (S.blind !== 2) return null;
@@ -46,6 +51,7 @@
 
   E.rules = function (S, bossId) {
     const r = { digs: C.digs, chordCost: 1, wrongFlag: C.wrongFlag, fog: 0, extraMines: 0, silentOnes: false, toolsLocked: false, timer: 0 };
+    if (S.overtime) r.digs++;
     for (const j of S.jokers) { const J = ML.JOKERS[j.id]; if (J.rules) J.rules(r); }
     const b = E.bossOf(bossId !== undefined ? bossId : (S.field && S.field.boss !== undefined ? S.field.boss : E.bossId(S)));
     if (b) b.rules(r);
@@ -404,42 +410,65 @@
     return c;
   };
 
-  function goodOk(S, id) {
+  function goodIssue(S, id) {
     const G = ML.GOODS[id];
-    if (G.kind === 'fuse') return S.fuses < S.maxFuses;
+    if (G.kind === 'fuse' && S.fuses >= S.maxFuses) return 'fuses';
     if (G.kind === 'mine' && !G.add) {
-      if (!S.bag.some(m => m.type === 'plain')) return false;
-      if (G.remove && S.bag.length <= 5) return false;
+      if (!S.bag.some(m => m.type === 'plain')) return 'plain';
+      if (G.remove && S.bag.length <= 5) return 'min';
     }
-    return true;
+    return null;
   }
   function fillShop(S) {
     const sh = S.shop;
-    const owned = new Set(S.jokers.map(j => j.id));
+    const skip = new Set(S.jokers.concat(sh.jokers).map(j => j.id));
+    const debut = S.ante === 1 && S.blind === 0 && !sh.rerolls;
     sh.jokers = [];
     for (let k = 0; k < 2; k++) {
-      const rar = ML.weighted(S, [[1, ML.RARITY[1].w], [2, ML.RARITY[2].w], [3, ML.RARITY[3].w]]);
-      const free = (id) => !owned.has(id) && !sh.jokers.some(o => o.id === id);
-      let pool = ML.JOKER_IDS.filter(id => ML.JOKERS[id].rarity === rar && free(id));
-      if (!pool.length) pool = ML.JOKER_IDS.filter(free);
-      if (!pool.length) break;
-      const id = ML.pick(S, pool);
+      let id = debut && ['bearer', 'gambler'][k];
+      if (!id || skip.has(id)) {
+        const rar = ML.weighted(S, [[1, ML.RARITY[1].w], [2, ML.RARITY[2].w], [3, ML.RARITY[3].w]]);
+        const free = ML.JOKER_IDS.filter(id => !skip.has(id));
+        const pool = free.filter(id => ML.JOKERS[id].rarity === rar);
+        id = ML.pick(S, pool.length ? pool : free);
+      }
+      skip.add(id);
       sh.jokers.push({ id, cost: ML.JOKERS[id].cost, sold: false });
     }
+    const goods = ML.GOOD_WEIGHTS.filter(([id]) => !goodIssue(S, id));
     sh.goods = [];
     for (let k = 0; k < 3; k++) {
-      let id = null;
-      for (let g = 0; g < 30; g++) {
-        const c = ML.weighted(S, ML.GOOD_WEIGHTS);
-        if (!sh.goods.some(o => o.id === c) && goodOk(S, c)) { id = c; break; }
-      }
-      if (id) sh.goods.push({ id, cost: ML.GOODS[id].cost, sold: false });
+      const id = ML.weighted(S, goods);
+      goods.splice(goods.findIndex(g => g[0] === id), 1);
+      sh.goods.push({ id, cost: ML.GOODS[id].cost, sold: false });
     }
   }
+  // One ticket and two fixed packs per stop. A separate seed lets old shops
+  // acquire these without touching the run RNG, existing inventory or sales.
+  E.ensureShop = function (S) {
+    const sh = S.shop;
+    if (!sh || S.phase !== 'shop') return;
+    if (!sh.voucher) {
+      const id = S.overtime ? 'tuition' : 'overtime';
+      sh.voucher = { id, cost: ML.VOUCHERS[id].cost, sold: false };
+    }
+    if (!sh.packs) {
+      const st = { rng: ML.hashSeed(`${S.seed}:${S.ante}:${S.blind}:packs`) };
+      sh.packs = Object.keys(ML.PACKS).map(id => {
+        const P = ML.PACKS[id];
+        const choices = ML.shuffle(st, P.pool.slice()).slice(0, 3);
+        const o = { id, cost: P.cost, sold: false, choices };
+        if (id === 'tool') o.survey = 1 + ML.randInt(st, 4);
+        return o;
+      });
+    }
+  };
   E.openShop = function (S) {
+    if (S.phase === 'shop' && S.shop) return E.ensureShop(S);
     S.phase = 'shop';
     S.shop = { jokers: [], goods: [], rerolls: 0 };
     fillShop(S);
+    E.ensureShop(S);
   };
   E.rerollCost = (S) => C.reroll + (S.shop ? S.shop.rerolls : 0);
   E.reroll = function (S) {
@@ -450,24 +479,54 @@
     fillShop(S);
     return true;
   };
-  E.buy = function (S, kind, k) {
-    if (S.phase !== 'shop') return { ok: false, why: 'phase' };
-    const list = kind === 'joker' ? S.shop.jokers : S.shop.goods, o = list[k];
-    if (!o || o.sold) return { ok: false, why: 'gone' };
-    if (S.money < o.cost) return { ok: false, why: 'money' };
+  function offer(sh, kind, k) {
+    if (!Number.isInteger(k)) return;
+    if (kind === 'joker') return sh.jokers[k];
+    if (kind === 'good') return sh.goods[k];
+    if (kind === 'voucher' && k === 0) return sh.voucher;
+    if (kind === 'pack' && sh.packs) return sh.packs[k];
+  }
+  E.shopIssue = function (S, kind, k) {
+    if (S.phase !== 'shop' || !S.shop) return 'phase';
+    const o = offer(S.shop, kind, k);
+    if (!o || o.sold) return 'gone';
+    if (kind === 'voucher' && o.id === 'overtime' && S.overtime) return 'gone';
+    if (kind === 'joker' && S.jokers.length >= C.maxJokers) return 'jokers';
+    const tool = kind === 'good' ? ML.GOODS[o.id].kind === 'tool' : kind === 'pack' && o.id === 'tool';
+    if (tool && S.tools.length >= C.maxTools) return 'tools';
+    if (S.money < o.cost) return 'money';
+    return kind === 'good' ? goodIssue(S, o.id) : null;
+  };
+  // Revealing a pack is read-only. Validate the pick, award it and settle
+  // the offer together so a quit during the tear never costs anything.
+  E.buy = function (S, kind, k, choice) {
+    const why = E.shopIssue(S, kind, k);
+    if (why) return { ok: false, why };
+    const o = offer(S.shop, kind, k);
     const res = { ok: true, id: o.id };
-    if (kind === 'joker') {
-      if (S.jokers.length >= C.maxJokers) return { ok: false, why: 'jokers' };
+    if (kind === 'voucher') {
+      if (o.id === 'overtime') S.overtime = true;
+      else if (o.id === 'tuition') { S.levels[1]++; S.levels[2]++; }
+      else return { ok: false, why: 'gone' };
+    } else if (kind === 'pack') {
+      const id = Number.isInteger(choice) && o.choices[choice];
+      if (!ML.PACKS[o.id].pool.includes(id)) return { ok: false, why: 'choice' };
+      if (o.id === 'mine') {
+        S.bag.push({ uid: S.nextUid++, type: id });
+      } else {
+        S.tools.push({ uid: S.nextUid++, id });
+        S.levels[o.survey]++;
+      }
+      o.pick = id;
+    } else if (kind === 'joker') {
       const J = ML.JOKERS[o.id];
       const j = { uid: S.nextUid++, id: o.id, cost: o.cost, data: ML.clone(J.data || {}) };
       S.jokers.push(j); S.seen.jokers[o.id] = true; res.uid = j.uid;
     } else {
       const G = ML.GOODS[o.id];
       if (G.kind === 'tool') {
-        if (S.tools.length >= C.maxTools) return { ok: false, why: 'tools' };
         S.tools.push({ uid: S.nextUid++, id: o.id });
       } else if (G.kind === 'fuse') {
-        if (S.fuses >= S.maxFuses) return { ok: false, why: 'fuses' };
         S.fuses++;
       } else if (G.kind === 'mine') {
         if (G.add) {
@@ -475,10 +534,8 @@
           for (let n = 0; n < G.add; n++) { const m = { uid: S.nextUid++, type: 'plain' }; S.bag.push(m); res.added.push(m.uid); }
         } else {
           const plains = S.bag.filter(m => m.type === 'plain');
-          if (!plains.length) return { ok: false, why: 'plain' };
           const m = ML.pick(S, plains);
           if (G.remove) {
-            if (S.bag.length <= 5) return { ok: false, why: 'min' };
             S.bag = S.bag.filter(x => x !== m); res.removed = m.uid;
           } else { m.type = G.to; res.changed = m.uid; }
         }
@@ -497,13 +554,20 @@
     S.jokers.splice(k, 1); S.money += v;
     return v;
   };
-  E.moveJoker = function (S, uid, dir) {
-    const k = S.jokers.findIndex(j => j.uid === uid), t = k + dir;
-    if (k < 0 || t < 0 || t >= S.jokers.length) return false;
-    const a = S.jokers[k]; S.jokers[k] = S.jokers[t]; S.jokers[t] = a;
+  function moveSlot(items, uid, dir) {
+    const k = items.findIndex(j => j.uid === uid), t = k + dir;
+    if (k < 0 || t < 0 || t >= items.length || (dir !== 1 && dir !== -1)) return false;
+    const a = items[k]; items[k] = items[t]; items[t] = a;
     return true;
-  };
+  }
+  E.moveJoker = (S, uid, dir) => moveSlot(S.jokers, uid, dir);
+  E.moveTool = (S, uid, dir) => moveSlot(S.tools, uid, dir);
   E.dropTool = function (S, k) { if (!S.tools[k]) return false; S.tools.splice(k, 1); return true; };
+  E.sellTool = function (S, uid) {
+    if (S.phase !== 'shop' || !E.dropTool(S, S.tools.findIndex(t => t.uid === uid))) return 0;
+    S.money++;
+    return 1;
+  };
 
   E.nextField = function (S) {
     if (S.phase !== 'shop') return false;

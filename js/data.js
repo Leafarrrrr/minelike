@@ -38,6 +38,17 @@
   };
   ML.MINE_ORDER = ['plain', 'gold', 'glass', 'steel', 'lucky', 'twin'];
 
+  ML.MAPS = [
+    { id: 'plain', name: 'Pine Valley', count: 0, title: 'Start with 10 plain mines.', desc: 'Each correct flag adds 1 Mult.' },
+    { id: 'gold', name: 'Goldrush Gulch', count: 2, title: 'Start with 2 Gold mines.', desc: 'Each pays $3 when it goes off.' },
+    { id: 'glass', name: 'Crystal Peak', count: 2, title: 'Start with 2 Glass mines.', desc: 'Double Mult. 1 in 4 chance to shatter.' },
+    { id: 'lucky', name: 'Clover Creek', count: 2, title: 'Start with 2 Lucky mines.', desc: 'Each can pay $10 or add 5 Mult.' },
+    { id: 'twin', name: 'Twin Hollows', count: 2, title: 'Start with 2 Twin mines.', desc: 'Each one goes off twice.' },
+  ];
+  ML.mapFor = id => ML.MAPS.find(map => map.id === id) || ML.MAPS[0];
+  ML.startingBag = map => Array.from({ length: ML.CONST.startMines }, (_, i) =>
+    i < ML.CONST.startMines - map.count ? 'plain' : map.id);
+
   // Chips a tile is worth at level 1 (blank tiles score 1). Each level adds the base value again.
   ML.numBase = (n) => n === 0 ? 1 : n;
   ML.NUM_NAMES = ['Blanks', '1s', '2s', '3s', '4s', '5s', '6s', '7s', '8s'];
@@ -200,6 +211,15 @@
   ML.BOSS_IDS = Object.keys(ML.BOSSES);
 
   // ---------------------------------------------------------------- shop goods
+  ML.VOUCHERS = {
+    overtime: { name: 'Overtime', cost: 10, desc: '+1 dig on every field' },
+    tuition: { name: 'Field School', cost: 5, desc: '+1 level to 1s and 2s' },
+  };
+  ML.PACKS = {
+    mine: { name: 'Mine Pack', cost: 4, pool: ML.MINE_ORDER.filter(id => id !== 'plain') },
+    tool: { name: 'Tool Pack', cost: 5, pool: ['probe', 'sonar', 'dynamite', 'spade'] },
+  };
+
   // kind: 'tool' goes into a tool slot; 'fuse' heals now; 'mine' changes your bag now; 'survey' levels up a number now.
   ML.GOODS = {
     probe: { kind: 'tool', name: 'Probe', cost: 3, icon: 'probe', desc: "Check one tile. A mine gets a sure flag; a safe tile opens. Doesn't use a dig." },

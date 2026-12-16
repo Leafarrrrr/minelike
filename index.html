@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Minelike</title>
 <meta name="description" content="A minesweeper roguelite: dig up numbers for Chips, flag mines for Mult, then set them all off.">
-<meta name="theme-color" content="#24461a">
+<meta name="theme-color" content="#14382f">
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,7 +16,12 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="preload" href="fonts/Rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/LilitaOne-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="art/valley.webp" as="image">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/scenes.css">
+<link rel="stylesheet" href="css/field.css">
+<link rel="stylesheet" href="css/shop.css">
 </head>
 <body>
 <div class="lawn" aria-hidden="true"></div>
@@ -24,18 +29,21 @@
 
 <!-- Title -->
 <section id="scr-title" class="screen" aria-label="Title">
-  <div class="title-wrap">
-    <div class="logo" id="logo" role="img" aria-label="Minelike"></div>
-    <p class="tagline">Don't avoid the mines. <b>Collect them.</b></p>
-    <div class="title-btns">
-      <button class="btn go big" id="btn-continue" hidden>Continue run</button>
-      <button class="btn go big" id="btn-new">New run</button>
-      <div class="title-row">
-        <button class="btn" id="btn-howto">How to play</button>
-        <button class="btn" id="btn-settings-t">Settings</button>
-      </div>
+  <div class="scene home">
+    <div class="home-scene">
+      <img id="logo" src="art/logo.webp" alt="Minelike">
+      <div class="cart"><img src="art/cart.webp" alt=""></div>
+      <i class="gem-spark"></i><i class="gem-spark"></i><i class="gem-spark"></i>
     </div>
-    <div class="title-stats" id="title-stats"></div>
+    <div class="home-nav">
+      <button class="key primary" id="btn-continue" hidden></button>
+      <button class="key primary" id="btn-new"><img src="art/map.webp" alt="">New Run <span class="arrow"></span></button>
+      <div class="home-row">
+        <button class="key" id="btn-howto"><img src="art/book.webp" alt="">How to Play</button>
+        <button class="key" id="btn-settings-t"><img src="art/gear.webp" alt="">Settings</button>
+      </div>
+      <button class="record" id="title-stats" aria-label="Run records"><img src="art/trophy.webp" alt=""><span>Best detonation<b></b></span></button>
+    </div>
   </div>
 </section>
 
@@ -45,16 +53,21 @@
     <header class="hud" id="hud">
       <div class="hud-top">
         <button class="icon-btn" id="btn-menu" aria-label="Menu"></button>
-        <button class="field-chip" id="field-chip" aria-label="Field details"></button>
-        <div class="timer" id="timer" hidden></div>
+        <button class="field-chip" id="field-chip" aria-label="Field details">
+          <span class="ante"></span><span class="fname"></span>
+        </button>
+        <div class="field-companion">
+          <span class="field-mole" aria-hidden="true"></span>
+          <div class="timer" id="timer" role="timer" aria-label="Time left" hidden></div>
+        </div>
         <div class="money" id="money" aria-live="polite">$0</div>
       </div>
       <div class="scorebar" id="scorebar">
         <div class="score-line">
           <div class="score-now"><span class="lbl">Score</span><b id="score">0</b></div>
-          <div class="score-goal"><span class="lbl">To beat</span><b id="target">0</b></div>
+          <div class="score-goal"><span class="lbl">Target</span><b id="target">0</b></div>
         </div>
-        <div class="goal-bar"><i id="goal-fill"></i></div>
+        <div class="goal-bar" aria-hidden="true"><i id="goal-fill"></i></div>
         <div class="cm-row">
           <div class="cm chips"><span class="lbl">Chips</span><b id="chips">0</b></div>
           <span class="cm-x" aria-hidden="true">&times;</span>
@@ -62,26 +75,42 @@
         </div>
       </div>
       <div class="res-row">
-        <div class="digs" id="digs" aria-label="Digs left"></div>
-        <div class="fuses" id="fuses" aria-label="Fuses left"></div>
-        <button class="det-btn" id="btn-det"></button>
+        <div class="digs" id="digs" role="img" aria-label="Digs left">
+          <span class="field-icon shovel"></span>Digs<span class="pip-row"></span>
+        </div>
+        <div class="fuses" id="fuses" role="img" aria-label="Fuses left">Fuses<span class="fuse-row"></span></div>
+        <button class="bag-btn" id="btn-bag" aria-label="Your bag of mines">
+          <span class="field-icon bag"></span>Bag<span class="cnt">0</span>
+        </button>
       </div>
     </header>
     <main class="board-area" id="board-area">
-      <div class="board-frame" id="board-frame">
-        <div class="board" id="board" role="grid" aria-label="Minefield"></div>
+      <div class="terrain-scroll">
+        <div class="board-frame" id="board-frame">
+          <div class="board" id="board" role="grid" aria-label="Minefield" tabindex="0" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Enter Space F"></div>
+        </div>
       </div>
-      <div class="banner" id="banner" hidden></div>
+      <div class="banner" id="banner" role="status" hidden></div>
     </main>
     <footer class="dock" id="dock">
-      <div class="jokers" id="jokers" aria-label="Your jokers"></div>
-      <div class="dock-row">
-        <div class="tools" id="tools" aria-label="Your tools"></div>
-        <button class="bag-btn" id="btn-bag" aria-label="Your bag of mines"></button>
-        <div class="mode" id="mode" role="group" aria-label="Tap to">
-          <button class="mode-b" data-mode="dig" aria-pressed="true"></button>
-          <button class="mode-b" data-mode="flag" aria-pressed="false"></button>
+      <div class="field-inventory">
+        <div class="field-hand">
+          <div class="slot-label">Jokers <span id="joker-count"></span></div>
+          <div class="jokers" id="jokers" role="group" aria-label="Your jokers"></div>
         </div>
+        <div class="field-kit">
+          <div class="slot-label">Tools <span id="tool-count"></span></div>
+          <div class="tools" id="tools" role="group" aria-label="Your tools"></div>
+        </div>
+      </div>
+      <div class="dock-row">
+        <div class="mode" id="mode" role="group" aria-label="Tap to">
+          <button class="mode-b" data-mode="dig" aria-pressed="true"><span class="field-icon shovel"></span>Dig</button>
+          <button class="mode-b" data-mode="flag" aria-pressed="false"><span class="field-icon flag"></span>Flag</button>
+        </div>
+        <button class="det-btn" id="btn-det" aria-keyshortcuts="D" disabled>
+          <span class="field-icon plunger"></span><span class="det-label">Detonate</span>
+        </button>
       </div>
     </footer>
   </div>
@@ -100,6 +129,8 @@
 <script src="js/fx.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/ui-flow.js"></script>
+<script src="js/scenes.js"></script>
+<script src="js/shop.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

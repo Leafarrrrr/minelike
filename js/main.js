@@ -45,7 +45,7 @@
     SFX.setVolume(s.volume);
     FX.shakeAmt = s.shake ? 1 : 0; FX.speed = s.speed || 1; FX.vibrate = s.vibrate !== false;
     FX.calm = !!s.calm || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    document.documentElement.classList.toggle('calm', !!s.calm);
+    document.documentElement.classList.toggle('calm', FX.calm);
   };
 
   function absorb() {
@@ -66,14 +66,16 @@
   UI.toTitle = function () { UI.closeModal(true); UI.stopTimer(); show('title'); renderTitle(); };
   UI.startRun = function (opts) {
     UI.closeModal(true);
+    UI.stopTimer();
     UI.S = E.newRun(opts || {});
+    UI.P.lastMap = UI.S.map;
     UI.P.runs++; UI.saveProfile();
     UI.mode = 'dig'; UI.armedTool = -1;
     show('game');
     UI.forceRebuild(); UI.clearResult();
     UI.renderAll();
     UI.save();
-    if (UI.P.runs <= 1) setTimeout(() => UI.openHelp(), 350);
+    SFX.whoosh();
   };
   UI.abandon = function () { try { localStorage.removeItem(RKEY); } catch (e) { /* ignore */ } UI.S = null; UI.toTitle(); };
   UI.resetProgress = function () {
@@ -95,20 +97,14 @@
     else if (s.phase === 'shop') UI.openShop();
   }
 
-  // The logo digs itself open: 8 tiles spelling MINE / LIKE in minesweeper number colours.
-  const LOGO = [['M', 1], ['I', 2], ['N', 3], ['E', 4], ['L', 5], ['I', 6], ['K', 1], ['E', 3]];
   function renderTitle() {
-    const logo = $('#logo');
-    logo.innerHTML = LOGO.map(([ch, n], k) => `<span class="lt${(Math.floor(k / 4) + k) % 2 ? ' b' : ''}" style="--c:${ML.NUM_COLORS[n]}">${ch}</span>`).join('');
-    const cells = $$('.lt', logo);
-    const order = [0, 1, 4, 2, 5, 3, 6, 7];
-    order.forEach((k, s) => setTimeout(() => { cells[k].classList.add('open'); if (SFX.on) SFX.tile(s); }, FX.calm ? 0 : 250 + s * 90));
     const saved = loadRun();
     const cb = $('#btn-continue');
     cb.hidden = !saved;
+    $('.home').classList.toggle('resumable', !!saved);
+    $('#btn-new').classList.toggle('primary', !saved);
     if (saved) cb.textContent = 'Continue run · Ante ' + saved.ante;
-    const P = UI.P;
-    $('#title-stats').innerHTML = P.runs ? `<span><b>${P.runs}</b>runs</span><span><b>${P.wins}</b>wins</span><span><b>${P.bestAnte}</b>best ante</span><span><b>${ML.fmt(P.bestScore)}</b>best score</span>` : '';
+    $('#title-stats b').textContent = ML.fmt(UI.P.bestScore);
   }
 
   // ---------------------------------------------------------------- debug helpers (automated tests)
@@ -180,7 +176,15 @@
     UI.initInput();
     guardZoom();
     UI.applySettings();
-    $('#btn-new').addEventListener('click', () => { SFX.unlock(); SFX.ui(); UI.startRun({}); });
+    $('#btn-new').addEventListener('click', () => { SFX.unlock(); UI.chooseMap(!!loadRun()); });
+    $('#title-stats').addEventListener('click', () => {
+      const P = UI.P;
+      SFX.coin(1);
+      UI.modal(`<h2>Run records</h2><div class="lines">${[['Runs', P.runs], ['Wins', P.wins], ['Best ante', P.bestAnte],
+        ['Best detonation', P.bestScore]].map(([name,n]) => `<div class="line">${name}<b>${ML.fmt(n)}</b></div>`).join('')}</div>
+        <div class="modal-actions"><button class="btn go" data-act="close">Done</button></div>`);
+    });
+    matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', UI.applySettings);
     $('#btn-continue').addEventListener('click', () => { SFX.unlock(); SFX.ui(); continueRun(); });
     $('#btn-howto').addEventListener('click', () => { SFX.unlock(); UI.openHelp(); });
     $('#btn-settings-t').addEventListener('click', () => { SFX.unlock(); UI.openSettings(); });

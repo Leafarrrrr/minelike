@@ -12,7 +12,7 @@
   // ---------------------------------------------------------------- small helpers
   UI.toast = function (text, cls, ms) {
     const box = $('#toasts');
-    while (box.children.length > 2) box.firstChild.remove();
+    box.replaceChildren();
     const el = document.createElement('div');
     el.className = 'toast ' + (cls || '');
     el.textContent = text;
@@ -26,48 +26,99 @@
   UI.mineColor = (type) => (ML.MINES[type] || ML.MINES.plain).color;
 
   // ---------------------------------------------------------------- HUD
+  function react(el, poses, ms) {
+    if (FX.calm || FX.skip) return;
+    for (const a of el.getAnimations()) a.cancel();
+    el.animate(poses.map(transform => ({ transform })), { duration: FX.dur(ms), easing: 'ease-out' });
+  }
+  function mole(mood) {
+    const poses = {
+      peek: ['translateY(50%) scale(.8)', 'translateY(-8%) rotate(-5deg)', 'rotate(3deg)', 'none'],
+      hop: ['none', 'scale(1.08,.9)', 'translateY(-12%) rotate(-6deg)', 'none'],
+      duck: ['none', 'translateY(24%) rotate(10deg) scale(.85)', 'translateY(20%) rotate(-8deg)', 'none'],
+      cheer: ['none', 'translateY(-22%) rotate(-10deg)', 'none', 'translateY(-12%) rotate(9deg)', 'none']
+    };
+    react($('.field-mole'), poses[mood], mood === 'hop' ? 330 : 580);
+  }
+  // Reserve room for the final value before a count-up, not on each frame.
+  function sizeNumber(el, text) {
+    el.style.setProperty('--digits', text.length);
+    el.parentElement.classList.toggle('long-value', text.length > 5);
+  }
+  function number(el, text) {
+    if (el.textContent === text) return;
+    sizeNumber(el, text);
+    el.textContent = text;
+  }
+  function money(n) {
+    const el = $('#money'), text = '$' + n;
+    if (el.textContent === text) return;
+    el.classList.toggle('many', text.length >= 4);
+    el.textContent = text;
+  }
+  function score(v) {
+    const el = $('#score');
+    number(el, ML.fmt(v));
+    if (v !== shownScore && v > 0) {
+      react(el, ['none', v > shownScore ? 'scale(1.16) rotate(-3deg)' : 'scale(.87)', 'none'], 260);
+    }
+    shownScore = v;
+    setGoal(v / UI.S.field.target);
+  }
   UI.renderHud = function () {
     const S = UI.S; if (!S) return;
     const F = S.field, B = ML.BLINDS[S.blind], boss = E.bossOf(F.boss);
     const chip = $('#field-chip');
     chip.classList.toggle('boss', !!boss);
-    chip.innerHTML = (boss ? ML.icon(boss.icon) : '') + `<span class="ante">Ante ${S.ante}${S.ante <= C.antes ? '/' + C.antes : ''}</span><span class="fname">${boss ? boss.name : B.name}</span>`;
-    $('#money').textContent = '$' + S.money;
-    $('#target').textContent = ML.fmt(F.target);
+    const ante = `Ante ${S.ante}${S.ante <= C.antes ? '/' + C.antes : ''}`, name = boss ? boss.name : B.name;
+    $('.ante', chip).innerHTML = ante + (boss ? ' ' + ML.icon(boss.icon) + ' Boss' : '');
+    $('.fname', chip).textContent = name;
+    chip.classList.toggle('long-name', name.length > 11);
+    chip.setAttribute('aria-label', `${ante}, ${name}. ${boss ? boss.desc + ' ' : ''}Field details`);
+    money(S.money);
+    number($('#target'), ML.fmt(F.target));
     const detonating = S.phase === 'won' || S.phase === 'over' || UI.detonating;
     const lbl = $('.score-now .lbl');
     if (!detonating) {
       const pv = E.preview(S);
-      shownChips = pv.chips; shownMult = pv.mult; shownScore = pv.chips * pv.mult;
-      $('#chips').textContent = ML.fmt(pv.chips);
-      $('#mult').textContent = ML.fmtMult(pv.mult);
-      $('#score').textContent = ML.fmt(shownScore);
+      if (shownMult !== pv.mult && F.gen) FX.pop($('#mult'), 'bump', 270);
+      shownChips = pv.chips; shownMult = pv.mult;
+      number($('#chips'), ML.fmt(pv.chips));
+      number($('#mult'), ML.fmtMult(pv.mult));
       lbl.textContent = F.gen ? 'If flags are right' : 'Score';
-      setGoal(shownScore / F.target);
+      score(pv.chips * pv.mult);
+    } else if (!UI.detonating && S.result && S.result.score != null) {
+      lbl.textContent = 'Score';
+      number($('#chips'), ML.fmt(S.result.chips));
+      number($('#mult'), ML.fmtMult(S.result.mult));
+      score(S.result.score);
     }
     renderDigs(); renderFuses(); renderDet();
   };
   function setGoal(k) {
     const bar = $('.goal-bar');
-    $('#goal-fill').style.width = Math.max(0, Math.min(100, k * 100)).toFixed(1) + '%';
+    $('#goal-fill').style.transform = `scaleX(${Math.max(0, Math.min(1, k))})`;
+    if (k >= 1 && !bar.classList.contains('full')) mole('cheer');
     bar.classList.toggle('full', k >= 1);
     $('.score-now').classList.toggle('win', k >= 1);
   }
   function renderDigs() {
     const S = UI.S, F = S.field, el = $('#digs');
-    let html = ML.icon('shovel');
-    if (!F.gen) html += `<span class="pip free"></span>`;
-    for (let k = 0; k < F.digsMax; k++) html += `<span class="pip${k >= F.digsLeft ? ' used' : ''}"></span>`;
-    html += `<span class="dn">${F.digsLeft}</span>`;
-    el.innerHTML = html;
+    const row = $('.pip-row', el);
+    if (row.childElementCount !== F.digsMax) row.innerHTML = '<span class="pip"></span>'.repeat(F.digsMax);
+    for (let k = 0; k < F.digsMax; k++) row.children[k].classList.toggle('used', k >= F.digsLeft);
     el.classList.toggle('none', F.gen && F.digsLeft === 0 && S.phase === 'field');
-    el.setAttribute('aria-label', F.gen ? F.digsLeft + ' digs left' : 'First dig is free, then ' + F.digsLeft + ' digs');
+    el.title = F.gen ? F.digsLeft + ' digs left' : 'First dig is free, then ' + F.digsLeft + ' digs';
+    el.setAttribute('aria-label', el.title);
   }
   function renderFuses(burnIdx) {
     const S = UI.S, el = $('#fuses');
-    let html = '';
-    for (let k = 0; k < S.maxFuses; k++) html += ML.icon(k < S.fuses ? 'bomb' : 'fuseOut', (k < S.fuses ? '' : 'out') + (k === burnIdx ? ' burn' : ''));
-    el.innerHTML = html;
+    const row = $('.fuse-row', el);
+    if (row.childElementCount !== S.maxFuses) row.innerHTML = '<span class="field-icon bomb"></span>'.repeat(S.maxFuses);
+    for (let k = 0; k < S.maxFuses; k++) {
+      row.children[k].classList.toggle('out', k >= S.fuses);
+      if (k === burnIdx) FX.pop(row.children[k], 'burn', 550);
+    }
     el.setAttribute('aria-label', S.fuses + ' of ' + S.maxFuses + ' fuses left');
   }
   function renderDet() {
@@ -76,28 +127,34 @@
     b.disabled = !can;
     b.classList.toggle('armed', detArm && can);
     b.classList.toggle('ready', can && !detArm && (F.digsLeft === 0 || E.safeLeft(F) === 0));
-    b.innerHTML = ML.icon('det') + `<span>${detArm ? 'Tap again' : 'Detonate'}</span>`;
+    $('.det-label', b).textContent = detArm && can ? 'Tap again' : 'Detonate';
   }
+  const jester = `<svg viewBox="0 0 32 28" aria-hidden="true" fill="currentColor">
+    <path d="M6 19Q6 12 3 10Q9 8 12 14Q12 4 23 3Q18 8 20 15Q24 10 29 13Q25 15 25 19Z"/>
+    <rect x="6" y="21" width="19" height="4" rx="2"/><circle cx="2" cy="10" r="2"/><circle cx="24" cy="3" r="2"/><circle cx="30" cy="13" r="2"/>
+  </svg>`;
   UI.renderDock = function () {
     const S = UI.S; if (!S) return;
+    $('#joker-count').textContent = `${S.jokers.length}/${C.maxJokers}`;
+    $('#tool-count').textContent = `${S.tools.length}/${C.maxTools}`;
     let jh = '';
     for (let k = 0; k < C.maxJokers; k++) {
       const j = S.jokers[k];
-      if (!j) { jh += `<div class="jk empty" aria-hidden="true"></div>`; continue; }
+      if (!j) { jh += `<div class="jk empty" aria-hidden="true">${jester}</div>`; continue; }
       const J = ML.JOKERS[j.id], v = J.now ? J.now(S, j) : '';
-      jh += `<button class="jk" data-uid="${j.uid}" style="--rc:var(--c-${['', 'common', 'uncommon', 'rare'][J.rarity]})" title="${J.name}: ${J.desc}" aria-label="${J.name}: ${J.desc}">${ML.icon(J.icon)}<span class="jn">${J.name}</span>${v && /^[+x]/.test(v) ? `<span class="val">${v}</span>` : ''}</button>`;
+      jh += `<button class="jk" data-uid="${j.uid}" style="--rc:var(--c-${['', 'common', 'uncommon', 'rare'][J.rarity]})" title="${J.name}: ${J.desc}" aria-label="${J.name}: ${J.desc} ${v}">${UI.portrait(j.id)}<span class="jn">${J.name}</span>${v && /^[+x]/.test(v) ? `<span class="val">${v}</span>` : ''}</button>`;
     }
     $('#jokers').innerHTML = jh;
     let th = '';
     for (let k = 0; k < C.maxTools; k++) {
       const t = S.tools[k];
-      th += t ? `<button class="tool${UI.armedTool === k ? ' on' : ''}" data-k="${k}" aria-label="${ML.GOODS[t.id].name}">${ML.icon(ML.GOODS[t.id].icon)}</button>` : `<div class="tool empty" aria-hidden="true"></div>`;
+      th += t ? `<button class="tool${UI.armedTool === k ? ' on' : ''}" data-k="${k}" aria-pressed="${UI.armedTool === k}" aria-label="${ML.GOODS[t.id].name}" title="${ML.GOODS[t.id].name}">${ML.icon(ML.GOODS[t.id].icon)}</button>` : `<div class="tool empty" aria-hidden="true">+</div>`;
     }
     $('#tools').innerHTML = th;
-    $('#btn-bag').innerHTML = ML.icon('bag') + `<span class="cnt">${S.bag.length}</span>`;
+    $('#btn-bag .cnt').textContent = S.bag.length;
+    $('#btn-bag').setAttribute('aria-label', `Your bag: ${S.bag.length} mines`);
     $$('.mode-b').forEach(b => {
       b.setAttribute('aria-pressed', String(b.dataset.mode === UI.mode));
-      b.innerHTML = b.dataset.mode === 'dig' ? ML.icon('shovel') + '<span>Dig</span>' : ML.FLAG_SVG.replace('flag-ic', 'ic') + '<span>Flag</span>';
     });
   };
   UI.renderAll = function () { buildBoard(); UI.paintAll(); UI.renderHud(); UI.renderDock(); UI.fitBoard(); UI.showIntroBanner(); };
@@ -106,26 +163,35 @@
   function buildBoard() {
     const F = UI.S.field, board = $('#board');
     if (builtFor === F && tiles.length === F.N) return;
+    clearTimeout(chordTimer); clearTimeout(detTimer);
+    pending = chordArm = cursor = -1; detArm = false;
     builtFor = F;
     board.style.setProperty('--w', F.W);
-    board.className = 'board';
+    board.removeAttribute('aria-activedescendant');
+    const arrive = !F.gen && !FX.calm;
+    board.className = arrive ? 'board arriving' : 'board';
     let html = '';
     for (let i = 0; i < F.N; i++) {
       const r = (i / F.W) | 0, c = i % F.W;
-      html += `<div class="t${(r + c) % 2 ? ' b' : ''}" data-i="${i}" role="gridcell"></div>`;
+      const delay = Math.round(230 * (r + c) / (F.W + F.H - 2));
+      if (c === 0) html += '<div class="terrain-row" role="row">';
+      html += `<div class="t" id="tile-${i}" data-i="${i}" role="gridcell" style="--lag:${delay}ms"></div>`;
+      if (c === F.W - 1) html += '</div>';
     }
     board.innerHTML = html;
     tiles = $$('.t', board);
-    cursor = -1;
-    UI.fitBoard();
+    $('.terrain-scroll').scrollTop = $('.terrain-scroll').scrollLeft = 0;
+    if (arrive) mole('peek');
   }
   UI.forceRebuild = () => { builtFor = null; };
   UI.fitBoard = function () {
     const S = UI.S; if (!S || !$('#scr-game').classList.contains('on')) return;
     const F = S.field, area = $('#board-area');
-    const aw = area.clientWidth - 14, ah = area.clientHeight - 14;
+    // The rim takes four pixels per side. Pan only when tiles would get too small.
+    const aw = area.clientWidth - 8, ah = area.clientHeight - 8;
     if (aw <= 0 || ah <= 0) return;
-    const ts = Math.max(18, Math.min(62, Math.floor(Math.min(aw / F.W, ah / F.H))));
+    const ts = Math.max(20, Math.min(72, Math.floor(Math.min(aw / F.W, ah / F.H))));
+    area.classList.toggle('pan', ts * F.H > ah || ts * F.W > aw);
     $('#board').style.setProperty('--ts', ts + 'px');
   };
   function paintTile(i, o) {
@@ -140,27 +206,27 @@
       else if (n > 0) { html = `<span class="n n${n}${o.fresh ? ' new' : ''}">${n}</span>`; cls += ' cn'; }
       const nb = [[r - 1, c, 'eT'], [r + 1, c, 'eB'], [r, c - 1, 'eL'], [r, c + 1, 'eR']];
       for (const [rr, cc, k] of nb) if (rr >= 0 && rr < F.H && cc >= 0 && cc < F.W && isGrass(F.st[rr * F.W + cc])) cls += ' ' + k;
-    } else if (s === ST.FLAG || s === ST.SURE) {
-      cls += s === ST.SURE ? ' s' : ' f';
-      html = o.fresh ? ML.FLAG_SVG.replace('flag-ic', 'flag-ic new') : ML.FLAG_SVG;
-    } else if (s === ST.FIZZ) { cls += ' z'; html = ML.FLAG_SVG; }
-    else if (s === ST.DUG) { cls += ' x'; html = ML.mineSvg(F.mine[i]); }
+    } else if (s === ST.FLAG || s === ST.SURE || s === ST.FIZZ) {
+      cls += s === ST.SURE ? ' s' : s === ST.FLAG ? ' f' : ' z';
+      html = `<img class="flag-ic${o.fresh ? ' new' : ''}" alt="" draggable="false" src="art/flag.webp">`;
+    } else if (s === ST.DUG) { cls += ' x'; html = ML.mineSvg(F.mine[i]); }
     else if (s === ST.BLAST) { cls += ' bl'; html = ML.mineSvg(F.mine[i]); }
     else if (s === ST.WENT) { cls += ' w det-on'; html = ML.mineSvg(F.mine[i]); }
     else if (o.reveal && F.mine[i]) { cls += ' x'; html = ML.mineSvg(F.mine[i]); }
     if (s === ST.HID && F.hint[i]) cls += ' h';
+    if (isGrass(s) && s !== ST.FIZZ && !o.reveal) cls += ' turf';
     if (i === cursor) cls += ' cur';
     el.className = cls;
     el.innerHTML = html;
     el.setAttribute('aria-label', `Row ${r + 1}, column ${c + 1}: ` + (s === ST.OPEN ? (F.fog[i] ? 'hidden number' : F.num[i] ? String(F.num[i]) : 'blank')
-      : s === ST.FLAG ? 'flag' : s === ST.SURE ? 'sure flag' : s === ST.WENT ? 'mine, went off' : s === ST.DUG ? 'mine, dug up' : s === ST.BLAST ? 'mine, blown out' : s === ST.FIZZ ? 'wrong flag' : 'grass'));
+      : s === ST.FLAG ? 'flag' : s === ST.SURE ? 'sure flag' : s === ST.WENT ? 'mine, went off' : s === ST.DUG ? 'mine, dug up' : s === ST.BLAST ? 'mine, blown out' : s === ST.FIZZ ? 'wrong flag' : F.hint[i] ? 'safe grass' : 'grass'));
   }
   UI.paintTile = paintTile;
   UI.paintAll = function () { const F = UI.S.field; for (let i = 0; i < F.N; i++) paintTile(i); };
   function repaintAround(cells) {
-    const F = UI.S.field, nb = SV.neighbours(F.W, F.H), set = new Set();
-    for (const i of cells) { set.add(i); for (const j of nb[i]) set.add(j); }
-    for (const i of set) if (F.st[i] === ST.OPEN) paintTile(i);
+    const F = UI.S.field, nb = SV.neighbours(F.W, F.H), fresh = new Set(cells), edges = new Set();
+    for (const i of cells) for (const j of nb[i]) if (!fresh.has(j) && F.st[j] === ST.OPEN) edges.add(j);
+    for (const i of edges) paintTile(i);
   }
 
   // ---------------------------------------------------------------- banner
@@ -168,17 +234,16 @@
     const S = UI.S, F = S.field, ban = $('#banner');
     if (S.phase !== 'intro') { if (!ban.classList.contains('result')) ban.hidden = true; return; }
     const boss = E.bossOf(F.boss), B = ML.BLINDS[S.blind];
-    ban.className = 'banner';
-    ban.innerHTML = `<h2>${boss ? boss.name : B.name}</h2><div class="big-t">${ML.fmt(F.target)}</div><p>Score this much to clear it.</p>` +
-      (boss ? `<div class="boss-rule">${ML.icon(boss.icon)}<span>${boss.desc}</span></div>` : '') +
-      `<p>${F.total} mines in ${F.W}&times;${F.H}.${S.ante === 1 && S.blind === 0 ? '' : ' $' + B.reward + ' if you clear it.'}</p>` +
-      `<p class="hint">Tap any tile to start. Your first dig is free.</p>`;
+    ban.className = 'banner intro';
+    ban.innerHTML = (boss ? `<div class="boss-rule">${ML.icon(boss.icon)}<span>${boss.desc}</span></div>` : '') +
+      `<h2>Tap a tile. First dig is free!</h2>` +
+      `<p>${F.total} mines in ${F.W}&times;${F.H} · Score <b>${ML.fmt(F.target)}</b> to earn $${B.reward}</p>`;
     ban.hidden = false;
   };
   function hideBanner() {
     const ban = $('#banner'); if (ban.hidden) return;
     ban.classList.add('out');
-    setTimeout(() => { ban.hidden = true; ban.classList.remove('out'); }, 220);
+    setTimeout(() => { if (ban.classList.contains('out')) { ban.hidden = true; ban.classList.remove('out'); } }, 220);
   }
   function resultBanner(won, score, target, title) {
     const ban = $('#banner');
@@ -201,7 +266,11 @@
   function setCursor(i) {
     if (cursor >= 0 && tiles[cursor]) tiles[cursor].classList.remove('cur');
     cursor = i;
-    if (i >= 0 && tiles[i]) { tiles[i].classList.add('cur'); }
+    if (i >= 0 && tiles[i]) {
+      tiles[i].classList.add('cur');
+      $('#board').setAttribute('aria-activedescendant', tiles[i].id);
+      if ($('#board-area').classList.contains('pan')) tiles[i].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    } else $('#board').removeAttribute('aria-activedescendant');
   }
   UI.setMode = function (m) { UI.mode = m; UI.renderDock(); SFX.ui(); };
 
@@ -209,6 +278,7 @@
     const S = UI.S; if (!S || UI.busy) return;
     const F = S.field;
     if (S.phase !== 'intro' && S.phase !== 'field') return;
+    $('#board').classList.remove('arriving');
     if (UI.armedTool >= 0) { await useToolAt(i); return; }
     const s = F.st[i];
     if (s === ST.OPEN) { if (chordArm !== i) disarm(); await tryChord(i); return; }
@@ -238,9 +308,12 @@
     const c = centreOf(i);
     SFX.flag(r.on, c.x); FX.haptic(r.on ? 14 : 6);
     paintTile(i, { fresh: r.on });
-    if (r.on) FX.burst(c.x, c.y - 6, ['#aad751', '#8fbf3f'], 4, { speed: 120, up: 120, life: 0.35, size: 5 });
+    if (r.on) {
+      mole('hop');
+      FX.burst(c.x, c.y - 6, ['#b7ef55', '#ffed8a'], 4, { speed: 120, up: 120, life: 0.35, size: 5 });
+    }
     UI.renderHud(); UI.save();
-    if (r.on) UI.tipOnce('flag1', 'Flags are free. Each right one is +1 Mult when you detonate. Wrong ones cost 2.');
+    if (r.on) UI.tipOnce('flag1', 'Right flag: +1 Mult. Wrong flag: −2 Mult.');
   }
   async function digAt(i) {
     const S = UI.S, F = S.field;
@@ -255,7 +328,7 @@
     if (first) { hideBanner(); UI.startTimer(); }
     await UI.play(ev, { from: i });
     after();
-    if (first) UI.tipOnce('first', 'Long-press grass to flag a mine. Tap a number twice to chord.');
+    if (first) UI.tipOnce('first', UI.touch ? 'Hold a tile to flag it. Double-tap a clue to dig.' : 'Right-click to flag. Double-click a clue to dig.');
   }
   async function tryChord(i) {
     const S = UI.S, F = S.field;
@@ -324,27 +397,41 @@
 
   function initInput() {
     const board = $('#board');
+    // A missing art file must never make a flagged cell look diggable.
+    board.addEventListener('error', e => {
+      if (e.target.matches('img.flag-ic')) e.target.outerHTML = ML.FLAG_SVG;
+    }, true);
+    const middle = () => Math.floor(UI.S.field.H / 2) * UI.S.field.W + Math.floor(UI.S.field.W / 2);
+    board.addEventListener('focus', () => { if (cursor < 0 && board.matches(':focus-visible')) setCursor(middle()); });
     let press = null;
+    function release() {
+      if (!press) return;
+      clearTimeout(press.timer);
+      press.tile.classList.remove('down');
+      press = null;
+    }
     board.addEventListener('pointerdown', (e) => {
       const t = e.target.closest('.t'); if (!t || e.button === 2) return;
       SFX.unlock();
       UI.touch = e.pointerType !== 'mouse';
-      if (press) clearTimeout(press.timer);
-      press = { i: +t.dataset.i, x: e.clientX, y: e.clientY, long: false, timer: 0 };
+      release();
+      board.classList.remove('arriving');
+      t.classList.add('down');
+      press = { i: +t.dataset.i, tile: t, x: e.clientX, y: e.clientY, long: false, timer: 0 };
       if (e.pointerType !== 'mouse') press.timer = setTimeout(() => { if (press) { press.long = true; onLong(press.i); } }, 360);
     });
     board.addEventListener('pointermove', (e) => {
-      if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 16) { clearTimeout(press.timer); press = null; }
+      if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 16) release();
     });
     board.addEventListener('pointerup', (e) => {
       if (!press) return;
-      clearTimeout(press.timer);
-      const p = press; press = null;
+      const p = press; release();
       if (p.long) return;
       const t = e.target.closest('.t');
       onTap(t ? +t.dataset.i : p.i);
     });
-    board.addEventListener('pointercancel', () => { if (press) clearTimeout(press.timer); press = null; });
+    board.addEventListener('pointercancel', release);
+    board.addEventListener('pointerleave', release);
     board.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       const t = e.target.closest('.t'); if (!t) return;
@@ -361,19 +448,19 @@
     $('#btn-menu').innerHTML = ML.icon('menu');
     addEventListener('keydown', (e) => {
       if (!UI.S || !$('#scr-game').classList.contains('on')) return;
-      if ($('.modal-back')) { if (e.key === 'Escape') UI.closeModal(); return; }
+      if ($('.modal-back') || e.defaultPrevented) return;
       const F = UI.S.field;
       if (e.key === 'Escape') { disarm(); if (UI.armedTool >= 0) { UI.armedTool = -1; UI.renderDock(); } return; }
       const mv = { ArrowUp: -F.W, ArrowDown: F.W, ArrowLeft: -1, ArrowRight: 1 }[e.key];
       if (mv) {
         e.preventDefault();
-        let n = cursor < 0 ? ((F.H / 2) | 0) * F.W + ((F.W / 2) | 0) : cursor + mv;
+        let n = cursor < 0 ? middle() : cursor + mv;
         if (e.key === 'ArrowLeft' && cursor % F.W === 0) n = cursor;
         if (e.key === 'ArrowRight' && cursor % F.W === F.W - 1) n = cursor;
-        if (n >= 0 && n < F.N) setCursor(n);
+        if (n >= 0 && n < F.N) { setCursor(n); board.focus({ preventScroll: true }); }
         return;
       }
-      if ((e.key === 'Enter' || e.key === ' ') && cursor >= 0) { e.preventDefault(); onTap(cursor); }
+      if ((e.key === 'Enter' || e.key === ' ') && cursor >= 0 && !e.target.closest('button')) { e.preventDefault(); onTap(cursor); }
       else if ((e.key === 'f' || e.key === 'F') && cursor >= 0) onLong(cursor);
       else if (e.key === 'd' || e.key === 'D') UI.detonatePressed();
     });
@@ -397,7 +484,7 @@
       const left = E.timeLeft(S2, Date.now());
       if (left == null) return;
       const sec = Math.ceil(left / 1000);
-      el.textContent = '0:' + String(Math.max(0, sec)).padStart(2, '0');
+      el.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
       el.classList.toggle('low', sec <= 10);
       if (sec !== lastSec && sec <= 10 && sec > 0) SFX.tick(sec <= 5);
       lastSec = sec;
@@ -426,6 +513,7 @@
     disarm(); UI.armedTool = -1;
     if (S.phase !== 'field' || UI.busy) return;
     UI.stopTimer();
+    $('#toasts').replaceChildren();
     const ev = E.detonate(S, { now: Date.now() });
     if (!ev) return;
     UI.detonating = true;
@@ -439,8 +527,8 @@
 
   // ---------------------------------------------------------------- playing events
   const chipsEl = () => $('#chips'), multEl = () => $('#mult'), scoreEl = () => $('#score');
-  function setChips(v) { shownChips = v; chipsEl().textContent = ML.fmt(v); FX.pop($('.cm.chips'), 'bump', 300); }
-  function setMult(v) { shownMult = v; multEl().textContent = ML.fmtMult(v); FX.pop($('.cm.mult'), 'bump', 300); }
+  function setChips(v) { shownChips = v; number(chipsEl(), ML.fmt(v)); FX.pop($('.cm.chips'), 'bump', 300); }
+  function setMult(v) { shownMult = v; number(multEl(), ML.fmtMult(v)); FX.pop($('.cm.mult'), 'bump', 300); }
   function jokerEl(uid) { return $(`.jk[data-uid="${uid}"]`) || $(`.jk[data-uid]`); }
   function jokerElById(id) { const S = UI.S, j = S.jokers.find(x => x.id === id); return j ? $(`.jk[data-uid="${j.uid}"]`) : null; }
 
@@ -466,6 +554,7 @@
       case 'start': break;
       case 'open': {
         const fc = centreOf(e.from != null ? e.from : e.cells[0].i);
+        mole('hop');
         if (e.dig) { if (ctx.chord) SFX.chord(fc.x); else SFX.dig(fc.x); FX.haptic(8); }
         FX.burst(fc.x, fc.y, ['#aad751', '#a2d149', '#8fbf3f', '#c8a27c'], 10, { speed: 220, up: 160, life: 0.5, size: 7 });
         const byD = new Map();
@@ -491,12 +580,14 @@
           SFX.chips(Math.min(12, Math.floor(gained / 10)), fc.x);
         }
         if (e.bonus > 0) { const je = jokerElById('cartographer'); if (je) FX.pop(je, 'fire', 420); FX.float('Double Chips!', fc.x, fc.y - 40, 'chips'); }
-        await FX.countTo(chipsEl(), shownChips, e.total, 300);
+        sizeNumber(chipsEl(), ML.fmt(e.total));
+        await FX.countTo(chipsEl(), shownChips, e.total, FX.calm ? 1 : 300);
         shownChips = e.total; FX.pop($('.cm.chips'), 'bump', 300);
         UI.renderHud();
         break;
       }
       case 'boom': {
+        mole('duck');
         const el = tiles[e.i], c = centreOf(e.i);
         paintTile(e.i); el.classList.add('flash');
         FX.shake(0.8); FX.haptic([40, 30, 80]);
@@ -550,9 +641,10 @@
       // ---- the detonation
       case 'detStart': {
         $('#board').classList.add('det');
+        mole('duck');
         $('.score-now .lbl').textContent = 'Score';
-        setMult(1); shownChips = e.chips; chipsEl().textContent = ML.fmt(e.chips);
-        scoreEl().textContent = '0'; setGoal(0);
+        setMult(1); shownChips = e.chips; number(chipsEl(), ML.fmt(e.chips));
+        score(0);
         SFX.lit();
         await FX.wait(e.count ? 380 : 200);
         break;
@@ -570,7 +662,7 @@
         for (const p of e.parts) {
           let from = c;
           if (p.src === 'joker') { const je = jokerEl(p.uid); if (je) { FX.pop(je, 'fire', 420); from = FX.centre(je); } SFX.joker(n, from.x); }
-          if (p.money) { FX.float('+$' + p.money, from.x, from.y - 18, 'money'); SFX.coin(n); $('#money').textContent = '$' + e.money; FX.pop($('#money'), 'bump', 350); }
+          if (p.money) { FX.float('+$' + p.money, from.x, from.y - 18, 'money'); SFX.coin(n); money(e.money); FX.pop($('#money'), 'bump', 350); }
           if (p.xmult) FX.fly('x' + ML.fmtMult(p.xmult), from, mbox, 'x', 360);
           else if (p.mult) FX.fly('+' + ML.fmtMult(p.mult), from, mbox, '', 360);
           if (p.src === 'lucky' && p.mult) FX.float('Lucky!', c.x, c.y - 30, 'money');
@@ -579,8 +671,7 @@
         await FX.wait(Math.min(260, gap));
         setMult(e.mult);
         if (e.parts.some(p => p.xmult)) SFX.xmult(n); else SFX.mult(Math.min(14, n));
-        scoreEl().textContent = ML.fmt(Math.floor(shownChips * e.mult));
-        setGoal(shownChips * e.mult / F.target);
+        score(Math.floor(shownChips * e.mult));
         await FX.wait(Math.max(0, gap - 200));
         break;
       }
@@ -593,7 +684,7 @@
         else FX.float('Wrong, but free', c.x, c.y - 12, 'money');
         await FX.wait(220);
         setMult(e.mult);
-        scoreEl().textContent = ML.fmt(Math.floor(shownChips * e.mult));
+        score(Math.floor(shownChips * e.mult));
         await FX.wait(200);
         break;
       }
@@ -610,7 +701,7 @@
         SFX.joker(4, from.x);
         await FX.fly('+' + e.mult, from, FX.centre($('.cm.mult')), '', 380);
         setMult(e.totalMult); SFX.mult(6);
-        scoreEl().textContent = ML.fmt(Math.floor(shownChips * e.totalMult));
+        score(Math.floor(shownChips * e.totalMult));
         await FX.wait(160);
         break;
       }
@@ -625,8 +716,7 @@
         }
         if (e.mult) { await FX.fly('+' + ML.fmtMult(e.mult), from, FX.centre($('.cm.mult')), '', 380); setMult(e.totalMult); SFX.mult(8); }
         if (e.xmult) { await FX.fly('x' + ML.fmtMult(e.xmult), from, FX.centre($('.cm.mult')), 'x', 380); setMult(e.totalMult); SFX.xmult(6); FX.shake(0.25); }
-        scoreEl().textContent = ML.fmt(Math.floor(shownChips * shownMult));
-        setGoal(shownChips * shownMult / F.target);
+        score(Math.floor(shownChips * shownMult));
         await FX.wait(200);
         break;
       }
@@ -635,8 +725,10 @@
         const big = e.won && e.score >= e.target * 2;
         SFX.total(e.won);
         FX.shake(e.won ? 0.5 : 0.15);
-        await FX.countTo(scoreEl(), 0, e.score, e.won ? 700 : 500);
-        setGoal(e.score / e.target);
+        sizeNumber(scoreEl(), ML.fmt(e.score));
+        await FX.countTo(scoreEl(), 0, e.score, FX.calm ? 1 : e.won ? 700 : 500);
+        score(e.score);
+        mole(e.won ? 'cheer' : 'duck');
         const board = $('#board');
         board.classList.remove('det');
         if (e.won) {
@@ -669,6 +761,7 @@
     for (let k = 0; k < rest.length; k += batch) {
       for (const i of rest.slice(k, k + batch)) {
         const el = tiles[i];
+        el.classList.remove('turf', 'h');
         if (F.mine[i]) { el.className = el.className.replace(/\b(f|s)\b/g, '') + ' x'; el.innerHTML = ML.mineSvg(F.mine[i]); }
         else { el.classList.add('o'); el.innerHTML = F.num[i] && !F.fog[i] ? `<span class="n n${F.num[i]} new">${F.num[i]}</span>` : ''; }
         if (Math.random() < 0.35) { const p = centreOf(i); FX.burst(p.x, p.y, ['#aad751', '#a2d149'], 3, { speed: 160, up: 160, life: 0.4, size: 5 }); }
