@@ -29,6 +29,9 @@
            max(var(--bottom), env(safe-area-inset-bottom) + 6px)
            max(var(--inset), env(safe-area-inset-left) + 6px);
 }
+/* The screen shake moves this every frame. On its own layer the shake is a cheap move, not a repaint.
+   (Nothing inside is position: fixed, so becoming their containing block changes nothing.) */
+#scr-game #shake { will-change: transform; }
 #scr-game :is(.hud, .dock) {
   min-width: 0;
   flex: none;
@@ -435,7 +438,7 @@
 #scr-game .n2 { color: #1d8344; }
 #scr-game .n3 { color: #df362d; }
 #scr-game .n.fog { color: #796044; }
-#scr-game .t .flag-ic { width: 92%; height: 92%; position: relative; object-fit: contain; }
+#scr-game .t .flag-ic { width: 92%; height: 92%; position: relative; }
 #scr-game .t.s::after, #scr-game .t.h::after { position: absolute; }
 #scr-game .t.h.cp::after { width: auto; height: auto; border-radius: 4px; box-shadow: none; }
 #scr-game .t.cur { outline: 2px solid white; outline-offset: -3px; }

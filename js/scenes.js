@@ -20,38 +20,67 @@
 
   UI.chooseMap = function (replace, onClose) {
     SFX.whoosh();
-    const maps = ML.MAPS;
+    const maps = ML.MAPS, count = maps.length;
     let index = maps.indexOf(ML.mapFor(UI.P.lastMap || 'gold'));
     const m = scene('atlas', 'Choose a Map', `
       <header>${back}<h2>Choose a Map</h2>${img('compass')}</header>
       <div class="atlas-hint">Each map changes your starting bag.</div>
       <div class="carousel">
-        <div class="lands" aria-live="polite"></div>
+        <div class="lands">${maps.map(map => `<article class="land land-${map.id}">
+          <div class="land-art">${img('land-' + map.id)}</div>
+          <div class="land-text"><h3>${map.name}</h3><b>${map.title}</b><span>${map.desc}</span><i></i></div>
+        </article>`).join('')}</div>
         <button class="key prev" aria-label="Previous map" data-step="-1">${ML.icon('left')}</button>
         <button class="key next" aria-label="Next map" data-step="1">${ML.icon('right')}</button>
       </div>
+      <p class="say" aria-live="polite"></p>
       <nav class="pager" aria-label="Maps">${maps.map((map, k) =>
         `<button aria-label="${map.name}" data-index="${k}"></button>`).join('')}</nav>
       <section class="starter"><div>${img('bag')} Starting Bag <span>${ML.CONST.startMines} mines</span></div>
-        <div class="loadout"></div></section>
+        <div class="loadout">${Array.from({ length: ML.CONST.startMines }, (_, k) =>
+          `<span class="in" style="--k:${k}">${img('bomb')}</span>`).join('')}</div></section>
       ${go('start', 'Start Run')}`, onClose);
     const lands = $('.lands', m), start = $('[data-act="start"]', m);
+    const cards = UI.$$('.land', m), slots = UI.$$('.loadout span', m);
+    new Image().src = 'art/gold.webp';
+    // Cards stay in the DOM and slide between slots, so nothing reloads or blinks mid-swipe.
+    function place() {
+      const jumped = [];
+      cards.forEach((card, k) => {
+        let pos = ((k - index) % count + count) % count;
+        if (pos > count / 2) pos -= count;
+        if (card.dataset.pos != null && Math.abs(pos - card.dataset.pos) > 2) {
+          card.classList.add('jump'); jumped.push(card);
+        }
+        card.dataset.pos = pos;
+        card.classList.toggle('current', pos === 0);
+        card.setAttribute('aria-hidden', String(pos !== 0));
+      });
+      if (jumped.length) { void lands.offsetWidth; jumped.forEach(card => card.classList.remove('jump')); }
+    }
+    function fillBag(animate) {
+      ML.startingBag(maps[index]).forEach((id, k) => {
+        const slot = slots[k];
+        if (slot.dataset.id === id) return;
+        slot.dataset.id = id;
+        slot.className = 'mine-' + id + (animate ? '' : ' in');
+        const src = `art/${id === 'gold' ? 'gold' : 'bomb'}.webp`;
+        const icon = slot.firstElementChild;
+        if (icon.getAttribute('src') !== src) icon.setAttribute('src', src);
+        if (animate) { void slot.offsetWidth; slot.classList.add('swap'); }
+      });
+    }
     function paint(step) {
       const selected = maps[index];
-      m.style.setProperty('--swipe', step < 0 ? '-1' : '1');
-      lands.innerHTML = [-1, 1, 0].map(offset => {
-        const map = maps[(index + offset + maps.length) % maps.length];
-        return `<article class="land ${offset ? (offset < 0 ? 'before' : 'after') : 'current'} land-${map.id}"
-          aria-hidden="${!!offset}">${img('land-' + map.id)}
-          <h3>${map.name}</h3><b>${map.title}</b><span>${map.desc}</span><i></i></article>`;
-      }).join('');
+      place();
+      fillBag(!!step);
       UI.$$('.pager button', m).forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
-      $('.loadout', m).innerHTML = ML.startingBag(selected).map((id, k) =>
-        `<span class="mine-${id}" style="--k:${k}">${img(id === 'gold' ? 'gold' : 'bomb')}</span>`).join('');
+      $('.say', m).textContent = `${selected.name}. ${selected.title} ${selected.desc}`;
       if (step) { SFX.select(index + 1); FX.haptic(9); }
     }
     function move(delta) {
-      index = (index + delta + maps.length) % maps.length;
+      if (!delta) return;
+      index = (index + delta + count) % count;
       paint(delta);
     }
     paint(0);
@@ -75,22 +104,39 @@
         e.preventDefault(); move(e.key === 'ArrowRight' ? 1 : -1);
       }
     });
-    let down;
+    let down = null;
+    const drag = dx => lands.style.setProperty('--drag', dx + 'px');
     lands.onpointerdown = e => {
-      down = { x: e.clientX, y: e.clientY };
+      if (!e.isPrimary) return;
+      down = { x: e.clientX, y: e.clientY, t: performance.now(), drag: false };
       lands.setPointerCapture(e.pointerId);
     };
-    lands.onpointercancel = () => { down = null; };
-    lands.onpointerup = e => {
+    lands.onpointermove = e => {
       if (!down) return;
       const dx = e.clientX - down.x, dy = e.clientY - down.y;
+      if (!down.drag && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+        down.drag = true; lands.classList.add('dragging');
+      }
+      if (down.drag) drag(dx * .9);
+    };
+    const release = (e, cancelled) => {
+      if (!down) return;
+      const dx = e.clientX - down.x, dy = e.clientY - down.y;
+      const quick = Math.abs(dx) / Math.max(1, performance.now() - down.t) > .45;
+      const dragged = down.drag;
       down = null;
-      if (Math.abs(dx) > Math.max(28, Math.abs(dy))) move(dx < 0 ? 1 : -1);
-      else if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+      lands.classList.remove('dragging');
+      drag(0);
+      if (cancelled) return;
+      if (dragged) {
+        if (Math.abs(dx) > lands.clientWidth * .14 || quick) move(dx < 0 ? 1 : -1);
+      } else if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
         const rect = $('.current', lands).getBoundingClientRect();
         if (e.clientX < rect.left || e.clientX > rect.right) move(e.clientX < rect.left ? -1 : 1);
       }
     };
+    lands.onpointerup = e => release(e, false);
+    lands.onpointercancel = e => release(e, true);
   };
 
   UI.showRunOver = function () {

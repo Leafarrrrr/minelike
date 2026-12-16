@@ -64,15 +64,21 @@
     }
   };
   function frame(t) {
-    const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+    // A frame's timestamp can be slightly older than the kick that asked for it.
+    const dt = Math.max(0, Math.min(0.05, (t - lastT) / 1000)); lastT = Math.max(lastT, t);
+    try { draw(dt); } catch (err) { parts = []; rings = []; console.error(err); }
+    if (parts.length || rings.length || trauma > 0) raf = requestAnimationFrame(frame);
+    else { raf = 0; g2.clearRect(0, 0, innerWidth, innerHeight); if (shakeEl) shakeEl.style.transform = ''; }
+  }
+  function draw(dt) {
     g2.clearRect(0, 0, innerWidth, innerHeight);
     for (let i = rings.length - 1; i >= 0; i--) {
       const r = rings[i]; r.age += dt;
       if (r.age >= r.life) { rings.splice(i, 1); continue; }
-      const k = r.age / r.life, e = 1 - Math.pow(1 - k, 3);
+      const k = Math.max(0, r.age / r.life), e = 1 - Math.pow(1 - k, 3);
       g2.globalAlpha = (1 - k) * 0.9;
       g2.strokeStyle = r.color; g2.lineWidth = r.w * (1 - k) + 1;
-      g2.beginPath(); g2.arc(r.x, r.y, 4 + r.r1 * e, 0, Math.PI * 2); g2.stroke();
+      g2.beginPath(); g2.arc(r.x, r.y, Math.max(0, 4 + r.r1 * e), 0, Math.PI * 2); g2.stroke();
     }
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i];
@@ -80,10 +86,10 @@
       if (p.age >= p.life) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
       p.vy += p.g * dt; p.vx *= Math.pow(p.drag, dt); p.vy *= Math.pow(0.6, dt);
       p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
-      const k = 1 - p.age / p.life;
+      const k = Math.min(1, 1 - p.age / p.life);
       g2.globalAlpha = Math.min(1, k * 1.6);
       g2.fillStyle = p.color;
-      const s = p.size * (0.5 + k * 0.5);
+      const s = Math.max(0.1, p.size * (0.5 + k * 0.5));
       if (p.shape === 'dot') { g2.beginPath(); g2.arc(p.x, p.y, s / 2, 0, Math.PI * 2); g2.fill(); }
       else if (p.shape === 'spark') {
         g2.strokeStyle = p.color; g2.lineWidth = Math.max(1, s / 3); g2.beginPath();
@@ -104,8 +110,6 @@
         shakeEl.style.transform = `translate(${(12 * s * n1).toFixed(2)}px, ${(10 * s * n2).toFixed(2)}px) rotate(${(0.7 * s * n3).toFixed(3)}deg)`;
       } else if (shakeEl.style.transform) shakeEl.style.transform = '';
     }
-    if (parts.length || rings.length || trauma > 0) raf = requestAnimationFrame(frame);
-    else { raf = 0; g2.clearRect(0, 0, innerWidth, innerHeight); }
   }
   const P = Array.from({ length: 256 }, () => Math.random() * 2 - 1);
   function noise(x) { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return P[i & 255] * (1 - u) + P[(i + 1) & 255] * u; }

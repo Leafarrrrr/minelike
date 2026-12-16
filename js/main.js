@@ -116,8 +116,21 @@
       const mb = document.querySelector('.modal-back');
       if (mb) {
         if (S.phase === 'shop') {
-          const buy = mb.querySelector('[data-buy^="joker"]:not([disabled])');
-          if (buy && S.jokers.length < C.maxJokers) { const k = +buy.dataset.buy.split(':')[1]; if (S.money >= S.shop.jokers[k].cost) { buy.click(); await FX.wait(30); return true; } }
+          const pick = mb.querySelector('.sp-ready [data-pick]');
+          if (pick) {
+            pick.click(); await FX.wait(30);
+            const take = mb.querySelector('[data-take]:not(:disabled)');
+            if (take) take.click();
+            await FX.wait(900); return true;
+          }
+          if (mb.querySelector('.sp-burst')) { mb.querySelector('.sp-burst').click(); await FX.wait(200); return true; }
+          const k = S.shop.jokers.findIndex(o => !o.sold && S.money >= o.cost);
+          const card = k >= 0 && S.jokers.length < C.maxJokers && mb.querySelector(`[data-sel="joker:${k}"]:not([disabled])`);
+          if (card) {
+            card.click(); await FX.wait(30);
+            const buy = mb.querySelector(`.sp-on [data-buy="joker:${k}"]`);
+            if (buy) { buy.click(); await FX.wait(30); return true; }
+          }
         }
         const b = ['collect', 'next', 'more', 'new'].map(a => mb.querySelector(`[data-act="${a}"]`)).find(Boolean) || mb.querySelector('.modal-actions .btn.go');
         if (b) { b.click(); await FX.wait(250); return true; }

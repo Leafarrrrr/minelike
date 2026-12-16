@@ -472,7 +472,7 @@
   };
   E.rerollCost = (S) => C.reroll + (S.shop ? S.shop.rerolls : 0);
   E.reroll = function (S) {
-    if (S.phase !== 'shop') return false;
+    if (S.phase !== 'shop' || E.pendingPack(S) >= 0) return false;
     const c = E.rerollCost(S);
     if (S.money < c) return false;
     S.money -= c; S.shop.rerolls++;
@@ -486,10 +486,17 @@
     if (kind === 'voucher' && k === 0) return sh.voucher;
     if (kind === 'pack' && sh.packs) return sh.packs[k];
   }
+  // A pack that has been paid for but not picked from. It blocks the rest of the shop.
+  E.pendingPack = function (S) {
+    const packs = S.phase === 'shop' && S.shop && S.shop.packs;
+    return packs ? packs.findIndex(p => p.opened && !p.sold) : -1;
+  };
   E.shopIssue = function (S, kind, k) {
     if (S.phase !== 'shop' || !S.shop) return 'phase';
     const o = offer(S.shop, kind, k);
     if (!o || o.sold) return 'gone';
+    const open = E.pendingPack(S);
+    if (open >= 0) return kind === 'pack' && k === open ? 'opened' : 'pending';
     if (kind === 'voucher' && o.id === 'overtime' && S.overtime) return 'gone';
     if (kind === 'joker' && S.jokers.length >= C.maxJokers) return 'jokers';
     const tool = kind === 'good' ? ML.GOODS[o.id].kind === 'tool' : kind === 'pack' && o.id === 'tool';
@@ -497,27 +504,46 @@
     if (S.money < o.cost) return 'money';
     return kind === 'good' ? goodIssue(S, o.id) : null;
   };
-  // Revealing a pack is read-only. Validate the pick, award it and settle
-  // the offer together so a quit during the tear never costs anything.
+  // Opening a pack charges for it straight away; the player then has to take one card.
+  E.openPack = function (S, k) {
+    const why = E.shopIssue(S, 'pack', k);
+    if (why) return { ok: false, why };
+    const o = S.shop.packs[k];
+    S.money -= o.cost; o.opened = true;
+    return { ok: true, id: o.id };
+  };
+  E.pickPack = function (S, k, choice) {
+    const o = S.phase === 'shop' && S.shop && offer(S.shop, 'pack', k);
+    if (!o || !o.opened || o.sold) return { ok: false, why: 'gone' };
+    const id = Number.isInteger(choice) && o.choices[choice];
+    if (!ML.PACKS[o.id].pool.includes(id)) return { ok: false, why: 'choice' };
+    if (o.id === 'mine') {
+      S.bag.push({ uid: S.nextUid++, type: id });
+    } else {
+      if (S.tools.length >= C.maxTools) return { ok: false, why: 'tools' };
+      S.tools.push({ uid: S.nextUid++, id });
+      S.levels[o.survey]++;
+    }
+    o.pick = id; o.sold = true;
+    return { ok: true, id: o.id, pick: id };
+  };
+  // Packs can still be bought in one call (the sim and tests use this); a bad pick costs nothing.
   E.buy = function (S, kind, k, choice) {
     const why = E.shopIssue(S, kind, k);
-    if (why) return { ok: false, why };
+    if (why && why !== 'opened') return { ok: false, why };
     const o = offer(S.shop, kind, k);
+    if (kind === 'pack') {
+      const id = Number.isInteger(choice) && o.choices[choice];
+      if (!ML.PACKS[o.id].pool.includes(id)) return { ok: false, why: 'choice' };
+      if (!o.opened) E.openPack(S, k);
+      return E.pickPack(S, k, choice);
+    }
+    if (why) return { ok: false, why };
     const res = { ok: true, id: o.id };
     if (kind === 'voucher') {
       if (o.id === 'overtime') S.overtime = true;
       else if (o.id === 'tuition') { S.levels[1]++; S.levels[2]++; }
       else return { ok: false, why: 'gone' };
-    } else if (kind === 'pack') {
-      const id = Number.isInteger(choice) && o.choices[choice];
-      if (!ML.PACKS[o.id].pool.includes(id)) return { ok: false, why: 'choice' };
-      if (o.id === 'mine') {
-        S.bag.push({ uid: S.nextUid++, type: id });
-      } else {
-        S.tools.push({ uid: S.nextUid++, id });
-        S.levels[o.survey]++;
-      }
-      o.pick = id;
     } else if (kind === 'joker') {
       const J = ML.JOKERS[o.id];
       const j = { uid: S.nextUid++, id: o.id, cost: o.cost, data: ML.clone(J.data || {}) };
@@ -570,7 +596,7 @@
   };
 
   E.nextField = function (S) {
-    if (S.phase !== 'shop') return false;
+    if (S.phase !== 'shop' || E.pendingPack(S) >= 0) return false;
     S.blind = (S.blind + 1) % 3;
     if (S.blind === 0) S.ante++;
     S.shop = null;

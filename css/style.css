@@ -166,7 +166,8 @@ button:focus-visible, .t:focus-visible { outline: 3px solid #fff; outline-offset
 .n1 { color: #1976d2; } .n2 { color: #388e3c; } .n3 { color: #d32f2f; } .n4 { color: #7b1fa2; }
 .n5 { color: #e65100; } .n6 { color: #00838f; } .n7 { color: #212121; } .n8 { color: #37474f; }
 .n.fog { color: #9d7d5f; font-weight: 700; }
-.t .flag-ic { width: 72%; height: 72%; pointer-events: none; }
+.t .flag-ic { width: 72%; height: 72%; pointer-events: none; background: url('../art/flag.webp') center / contain no-repeat; }
+html.no-flag-art .t .flag-ic { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='5.5' y='19' width='11' height='2.6' rx='1.3' fill='%236d4c41'/%3E%3Crect x='9.6' y='3' width='2' height='17' rx='1' fill='%236d4c41'/%3E%3Cpath d='M11.4 3.3L20.2 7.7L11.4 12.1Z' fill='%23f23607'/%3E%3C/svg%3E"); }
 .t.f .flag-ic.new, .t.s .flag-ic.new { animation: flagIn .24s var(--ease) both; }
 .t.s::after {
   content: ''; position: absolute; right: 8%; bottom: 8%; width: 30%; height: 30%; border-radius: 50%;
@@ -187,9 +188,17 @@ button:focus-visible, .t:focus-visible { outline: 3px solid #fff; outline-offset
 .t.tg::after { content: ''; position: absolute; inset: 0; background: rgba(255, 255, 255, .35); box-shadow: inset 0 0 0 2px #fff; pointer-events: none; }
 .t.cur { z-index: 2; box-shadow: 0 0 0 3px #fff, 0 0 0 5px #102507; }
 .t.flash { animation: flash .22s linear; }
-.board.det .t:not(.w):not(.z):not(.det-on) { filter: brightness(.72) saturate(.8); transition: filter .25s; }
-.board.won .t { filter: none !important; }
-.board.lost .t { filter: grayscale(.6) brightness(.7); transition: filter .5s; }
+/* Dim or grey the board with one overlay each, not a filter on every tile (that is very slow on phones).
+   Mines that go off sit above the dimming; the grey of a lost field covers everything. */
+.board { isolation: isolate; }
+.board::before, .board::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.board::before { z-index: 1; background: rgba(8, 18, 10, .3); }
+.board::after { z-index: 3; background: rgba(46, 48, 46, .5); }
+.board.det::before { opacity: 1; transition: opacity .25s; }
+.board.lost::before { transition: opacity .5s; }
+.board.lost::after { opacity: 1; transition: opacity .5s; }
+.board:is(.det, .lost) .t:is(.w, .z, .det-on) { z-index: 2; }
+.board.det .t.cur:not(.w, .z, .det-on) { z-index: 0; }
 
 .banner {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; pointer-events: none;

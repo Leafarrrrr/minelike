@@ -95,38 +95,55 @@ body:has(.story) #fx { z-index:110 }
 .atlas-hint { position:absolute; top:max(12.1%,env(safe-area-inset-top) + 7.1cqh); width:100%;
   font:600 calc(3.82 * var(--u))/1.2 Rubik,sans-serif; color:#daf5d2 }
 .carousel { position:absolute; inset:16.9% 0 36.2% }
-.lands { position:absolute; inset:0; touch-action:pan-y }
-.land { position:absolute; inset:0 14%; background:linear-gradient(#fffbdf 66%,#ffe094); color:#632219;
+.lands { position:absolute; inset:0; isolation:isolate; touch-action:pan-y; --drag:0px; animation:landsIn .55s .05s var(--spring) backwards }
+/* Flex, not percentage grid rows: WebKit let the map art grow over the text. */
+.land { position:absolute; top:0; bottom:0; left:14%; right:14%; display:flex; flex-direction:column;
+  background:linear-gradient(#fffbdf 66%,#ffe094); color:#632219; padding:2.3cqw 2.1cqw 1.6cqh;
   border:3px solid #46212b; border-radius:5cqw; box-shadow:inset 0 0 0 1cqw #ffdc70,inset 0 0 0 1.45cqw #b97429,0 4px #d07632,0 7px #12232b;
-  display:grid; grid-template-rows:61% 14% 10% 6% 9%; align-items:center; justify-items:center; padding:2.3cqw 2.1cqw 0;
-  --color:#c53224; --line:#6f1820; pointer-events:none }
-.land.before,.land.after { transform:translate(-81%,6%) rotate(-9deg) scale(.87); filter:brightness(.66) }
-.land.after { transform:translate(81%,6%) rotate(9deg) scale(.87) }
+  --color:#c53224; --line:#6f1820; --x:0%; --y:0%; --r:0deg; --s:1; pointer-events:none; opacity:0;
+  transform:translate(calc(var(--x) + var(--drag)),var(--y)) rotate(var(--r)) scale(var(--s));
+  transition:transform .5s var(--spring),opacity .3s; will-change:transform; -webkit-backface-visibility:hidden; backface-visibility:hidden }
+.land[data-pos="0"] { opacity:1; z-index:3 }
+.land[data-pos="-1"],.land[data-pos="1"] { --x:-81%; --y:6%; --r:-9deg; --s:.87; opacity:1; z-index:2 }
+.land[data-pos="1"] { --x:81%; --r:9deg }
+.land[data-pos="-2"],.land[data-pos="2"] { --x:-150%; --y:13%; --r:-16deg; --s:.74; z-index:1 }
+.land[data-pos="2"] { --x:150%; --r:16deg }
+.dragging .land,.land.jump { transition:none }
+.land::before { content:''; position:absolute; inset:-3px; border-radius:inherit; background:#071a1c; opacity:.4;
+  z-index:5; pointer-events:none; transition:opacity .3s }
+.land.current::before { opacity:0 }
 .land-plain { --color:#177545; --line:#123e2a }
 .land-glass { --color:#4846ae; --line:#1a1b4c }
 .land-lucky { --color:#248940; --line:#0f3936 }
 .land-twin { --color:#9f297d; --line:#441432 }
-.land.current { animation:deal .44s var(--ease) }
-.land img { border:2px solid #7c3e28; border-radius:2.4cqw; object-fit:cover; width:100%; height:104%; align-self:start }
-.land h3 { position:relative; display:grid; place-content:center; width:113%; height:96%; color:#fffbc2;
-  font-size:min(7.45cqw,3.9cqh); letter-spacing:-.015em; background:linear-gradient(#ffffff35,transparent 70%),var(--color);
+.land-art { position:relative; flex:1 1 0; min-height:0; border:2px solid #7c3e28; border-radius:2.4cqw; overflow:hidden; background:#7c3e28 }
+.land-art img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 42%; border-radius:calc(2.4cqw - 2px) }
+.land-art::after { content:''; position:absolute; inset:0; pointer-events:none; opacity:0;
+  background:linear-gradient(110deg,transparent 41%,#fffff26e 49%,transparent 57%) 120% 50%/300% 100% no-repeat }
+.land.current .land-art::after { opacity:1; animation:foil 1s .18s both }
+.land-text { flex:none; position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; gap:.85cqh }
+.land h3 { position:relative; display:grid; place-content:center; width:113%; min-height:min(11.2cqw,6.2cqh); margin-top:max(-3.4cqw,-2cqh);
+  color:#fffbc2; font-size:min(7.45cqw,3.9cqh); line-height:1; letter-spacing:-.015em; padding:0 9%;
+  background:linear-gradient(#ffffff35,transparent 70%),var(--color);
   border:2px solid var(--line); box-shadow:inset 0 0 0 2px #ffcf75,0 3px var(--line);
-  border-radius:48% / 18%; text-shadow:0 2px var(--line); -webkit-text-stroke:.075em var(--line); paint-order:stroke fill }
+  border-radius:48% / 18%; text-shadow:0 2px var(--line); -webkit-text-stroke:.075em var(--line); paint-order:stroke fill; transition:color .25s }
 .land h3::before,.land h3::after { position:absolute; top:50%; left:6%; width:3.2%; height:27%; background:#ffe878;
   content:''; clip-path:polygon(50% 0,65% 38%,100% 50%,65% 62%,50% 100%,35% 62%,0 50%,35% 38%); transform:translate(-50%,-50%) }
 .land h3::after { left:94% }
-.land b,.land span { font:800 min(4.35cqw,2.36cqh)/1.1 Rubik,sans-serif }
-.land span { font-size:min(3.36cqw,1.93cqh); font-weight:600 }
-.land i { width:4.5%; aspect-ratio:1; transform:rotate(45deg); background:#d57a29; border:2px solid #ffce6d }
-.land.current::after { content:''; position:absolute; inset:3% 4% 38%; pointer-events:none;
-  background:linear-gradient(110deg,transparent 41%,#fffff26e 49%,transparent 57%) 120% 50%/300% 100% no-repeat;
-  animation:foil 1s .13s both }
+.land b { font:800 min(4.4cqw,2.4cqh)/1.15 Rubik,sans-serif; margin-top:.3cqh }
+.land span { font:600 min(3.7cqw,2.1cqh)/1.22 Rubik,sans-serif; color:#7d3b26; padding:0 3% }
+.land b,.land span,.land i { transition:opacity .25s }
+.land i { width:min(3.4cqw,2cqh); aspect-ratio:1; transform:rotate(45deg); background:#d57a29; border:2px solid #ffce6d; margin-top:.2cqh }
+.land:not(.current) h3 { color:transparent; -webkit-text-stroke-color:transparent; text-shadow:none }
+.land:not(.current) :is(b,span,i) { opacity:0 }
+.atlas .say { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 .carousel .key { position:absolute; top:41%; width:11.8%; height:max(44px,13%); font-size:8cqw; -webkit-text-stroke:1px }
 .carousel .prev { left:2.8% }
 .carousel .next { right:2.8% }
 .pager { position:absolute; top:64.5%; height:5%; width:100%; display:flex; align-items:center; justify-content:center }
 .pager button { height:100%; width:7.6cqw; display:grid; place-items:center }
-.pager button::after { content:''; width:2.1cqw; aspect-ratio:1; background:#679989; border:1px solid #112321; border-radius:50% }
+.pager button::after { content:''; width:2.1cqw; aspect-ratio:1; background:#679989; border:1px solid #112321; border-radius:50%;
+  transition:transform .3s var(--spring),background-color .2s,border-radius .2s }
 .pager button[aria-pressed=true]::after { background:#ffb617; box-shadow:inset 0 0 0 2px #ffed82; transform:rotate(45deg) scale(1.35); border-radius:2px }
 .starter { position:absolute; inset:70.3% 5.3% 16.3%; border:2px solid var(--dark); border-radius:4.4cqw;
   box-shadow:inset 0 0 0 1.5px #568568,0 3px var(--dark); background:linear-gradient(#214942,#102c2b); padding:1% 3.6% 3% }
@@ -134,7 +151,9 @@ body:has(.story) #fx { z-index:110 }
 .starter img { width:11%; height:85% }
 .starter>div:first-child span { margin-left:auto; color:#c6e2b3; font:650 calc(3.85 * var(--u))/1 Rubik,sans-serif }
 .starter .loadout { background:#0e2425; border-radius:2.5cqw; border:1px solid #49776a; gap:0 }
-.loadout span { display:block; width:10%; animation:stamp .32s calc(20ms * var(--k)) var(--spring) backwards }
+.loadout span { display:block; width:10%; position:relative }
+.loadout .in { animation:stamp .32s calc(20ms * var(--k)) var(--spring) backwards }
+.loadout .swap { animation:bagSwap .42s var(--spring) }
 .loadout img { width:100%; height:100% }
 .mine-glass,.mine-twin,.mine-lucky { border-radius:50% }
 .mine-glass { background:#45e9ff; filter:drop-shadow(0 0 4px #44deff) }
@@ -224,8 +243,8 @@ body:has(.story) #fx { z-index:110 }
 @keyframes foil { to { background-position:-20% 50% } }
 @keyframes point { 0%,100% { transform:rotate(-11deg) } 50% { transform:rotate(12deg) } }
 @keyframes twinkle { 0%,60%,100% { opacity:0; transform:scale(0) rotate(-28deg) } 33% { opacity:1; transform:scale(1) rotate(22deg) } }
-@keyframes deal { from { opacity:.6; transform:translateX(calc(32% * var(--swipe))) rotate(calc(11deg * var(--swipe))) scale(.84) }
-  63% { transform:translateX(calc(-2% * var(--swipe))) rotate(calc(-1.6deg * var(--swipe))) scale(1.015) } }
+@keyframes bagSwap { 0% { transform:scale(.45) rotate(-25deg) } 55% { transform:scale(1.28) rotate(8deg) } }
+@keyframes landsIn { from { opacity:0; transform:translateY(16%) scale(.9) rotate(-3deg) } }
 @keyframes woozy { 0%,100% { transform:translate(-2%,1%) rotate(-5deg) } 50% { transform:translate(2%,-2%) rotate(6deg) } }
 @keyframes ticketIn { from { transform:translateY(34%) rotate(-6deg); opacity:0 } }
 @keyframes meterIn { from { transform:scaleX(0) } }

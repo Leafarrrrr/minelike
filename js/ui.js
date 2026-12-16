@@ -8,6 +8,7 @@
   UI.busy = false; UI.mode = 'dig'; UI.armedTool = -1;
   let tiles = [], builtFor = null, cursor = -1, chordArm = -1, chordTimer = 0, detArm = false, detTimer = 0, pending = -1;
   let shownScore = 0, shownChips = 0, shownMult = 1;
+  let held = null, heldGen = 0;
 
   // ---------------------------------------------------------------- small helpers
   UI.toast = function (text, cls, ms) {
@@ -22,30 +23,103 @@
   const once = {};
   UI.tipOnce = function (key, text, cls) { if (once[key] || (UI.P && UI.P.tips && UI.P.tips[key])) return; once[key] = true; if (UI.P) { UI.P.tips = UI.P.tips || {}; UI.P.tips[key] = 1; UI.saveProfile(); } UI.toast(text, cls || 'gold', 4200); };
   const centreOf = (i) => tiles[i] ? FX.centre(tiles[i]) : { x: innerWidth / 2, y: innerHeight / 2 };
+  // Centres of many tiles from one measurement of the board, so a flood doesn't force a layout per tile.
+  function tileCentres() {
+    const F = UI.S.field, board = $('#board'), r = board && board.getBoundingClientRect();
+    if (!r || !r.width) return centreOf;
+    const ts = r.width / F.W;
+    return (i) => ({ x: r.left + (i % F.W + 0.5) * ts, y: r.top + (((i / F.W) | 0) + 0.5) * ts });
+  }
   const isGrass = (s) => s === ST.HID || s === ST.FLAG || s === ST.SURE || s === ST.FIZZ;
   UI.mineColor = (type) => (ML.MINES[type] || ML.MINES.plain).color;
+  // Writes that skip themselves when nothing changed, so a re-render doesn't touch the DOM.
+  const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; };
+  const setAttr = (el, k, v) => { if (el.getAttribute(k) !== v) el.setAttribute(k, v); };
 
   // ---------------------------------------------------------------- HUD
-  function react(el, poses, ms) {
-    if (FX.calm || FX.skip) return;
-    for (const a of el.getAnimations()) a.cancel();
-    el.animate(poses.map(transform => ({ transform })), { duration: FX.dur(ms), easing: 'ease-out' });
+  // Pops run on the Web Animations API. A new pop on the same element starts from the pose on screen,
+  // so quick repeats never snap back to rest, and no class timer is left to cut a later pop short.
+  const EASE = 'cubic-bezier(.23, 1, .32, 1)';
+  const keys = (list) => list.map(([transform, offset]) => ({ transform, offset, easing: EASE }));
+  const BUMP = keys([['scale(1)', 0], ['scale(1.12)', 0.35], ['scale(1)', 1]]);
+  const KICK = keys([['none', 0], ['translateY(-2px) scale(1.045)', 0.36], ['none', 1]]);
+  const JFIRE = keys([['translateY(0) rotate(0)', 0], ['translateY(-8px) rotate(-4deg) scale(1.08)', 0.3], ['translateY(0) rotate(3deg)', 0.65], ['none', 1]]);
+  const pops = new WeakMap(), flashes = new WeakMap();
+  function kick(el, frames, ms, easing) {
+    if (!el || !el.animate || FX.calm || FX.skip) return null;
+    const old = pops.get(el);
+    if (old && old.playState === 'running') {
+      const from = getComputedStyle(el).transform;
+      old.cancel();
+      if (from && from !== 'none') frames = [Object.assign({}, frames[0], { transform: from })].concat(frames.slice(1));
+    }
+    const a = el.animate(frames, { duration: FX.dur(ms), easing: easing || 'linear' });
+    pops.set(el, a);
+    return a;
   }
+  function flash(el) {
+    if (!el || !el.animate || FX.calm || FX.skip) return;
+    const old = flashes.get(el); if (old) old.cancel();
+    flashes.set(el, el.animate([{ filter: 'brightness(2.6)' }, { filter: 'none' }], { duration: FX.dur(220), easing: 'linear' }));
+  }
+  // A small reaction never cuts off a bigger one (a hop can't interrupt a duck or a cheer).
+  const MOODS = {
+    hop: [1, 330, ['none', 'scale(1.08,.9)', 'translateY(-12%) rotate(-6deg)', 'none']],
+    peek: [2, 580, ['translateY(50%) scale(.8)', 'translateY(-8%) rotate(-5deg)', 'rotate(3deg)', 'none']],
+    duck: [3, 580, ['none', 'translateY(24%) rotate(10deg) scale(.85)', 'translateY(20%) rotate(-8deg)', 'none']],
+    cheer: [3, 580, ['none', 'translateY(-22%) rotate(-10deg)', 'none', 'translateY(-12%) rotate(9deg)', 'none']]
+  };
+  let moleAnim = null, moleRank = 0;
   function mole(mood) {
-    const poses = {
-      peek: ['translateY(50%) scale(.8)', 'translateY(-8%) rotate(-5deg)', 'rotate(3deg)', 'none'],
-      hop: ['none', 'scale(1.08,.9)', 'translateY(-12%) rotate(-6deg)', 'none'],
-      duck: ['none', 'translateY(24%) rotate(10deg) scale(.85)', 'translateY(20%) rotate(-8deg)', 'none'],
-      cheer: ['none', 'translateY(-22%) rotate(-10deg)', 'none', 'translateY(-12%) rotate(9deg)', 'none']
-    };
-    react($('.field-mole'), poses[mood], mood === 'hop' ? 330 : 580);
+    const [rank, ms, poses] = MOODS[mood];
+    if (moleAnim && moleAnim.playState === 'running' && rank < moleRank) return;
+    const a = kick($('.field-mole'), poses.map(transform => ({ transform })), ms, 'ease-out');
+    if (a) { moleAnim = a; moleRank = rank; }
   }
+  // Count-ups run beside the game instead of holding up the next tap. A newer count on the same
+  // element carries on from the number on screen, so a value never runs backwards.
+  const counts = new WeakMap();
+  function stopCount(el) { const job = counts.get(el); if (job) { job.live = false; counts.delete(el); } }
+  function countUp(el, from, to, ms, done) {
+    const old = counts.get(el);
+    if (old) { from = old.cur; stopCount(el); }
+    const text = ML.fmt(to), d = FX.dur(ms);
+    if (d <= 16 || from === to || FX.calm || document.hidden) { setText(el, text); if (done) done(); return; }
+    const job = { cur: from, text, live: true }, t0 = performance.now();
+    counts.set(el, job);
+    const finish = () => {
+      if (!job.live) return;
+      stopCount(el); job.cur = to; setText(el, text);
+      if (done) done();
+    };
+    const step = (t) => {
+      if (!job.live) return;
+      const k = Math.max(0, Math.min(1, (t - t0) / d));
+      if (k >= 1 || FX.skip) { finish(); return; }
+      job.cur = from + (to - from) * (1 - Math.pow(1 - k, 3));
+      setText(el, ML.fmt(job.cur));
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    setTimeout(finish, d + 150);
+  }
+  // FX.wait and FX.fly only look at FX.skip when they start. Wrapped, they also end the moment a tap
+  // asks to skip, so a waiting tap never sits out the rest of a long pause.
+  const wakers = new Set();
+  function skippable(p) {
+    if (FX.skip) return p;
+    return new Promise((res) => { const done = () => { wakers.delete(done); res(); }; wakers.add(done); p.then(done, done); });
+  }
+  const wait = (ms) => skippable(FX.wait(ms));
+  function skipNow() { FX.skip = true; for (const w of Array.from(wakers)) w(); }
   // Reserve room for the final value before a count-up, not on each frame.
   function sizeNumber(el, text) {
     el.style.setProperty('--digits', text.length);
     el.parentElement.classList.toggle('long-value', text.length > 5);
   }
   function number(el, text) {
+    const job = counts.get(el);
+    if (job) { if (job.text === text) return; stopCount(el); }
     if (el.textContent === text) return;
     sizeNumber(el, text);
     el.textContent = text;
@@ -56,11 +130,12 @@
     el.classList.toggle('many', text.length >= 4);
     el.textContent = text;
   }
-  function score(v) {
-    const el = $('#score');
-    number(el, ML.fmt(v));
+  function score(v, ms) {
+    const el = $('#score'), text = ML.fmt(v);
+    if (ms && v > shownScore) { sizeNumber(el, text); countUp(el, shownScore, v, ms); }
+    else number(el, text);
     if (v !== shownScore && v > 0) {
-      react(el, ['none', v > shownScore ? 'scale(1.16) rotate(-3deg)' : 'scale(.87)', 'none'], 260);
+      kick(el, [{ transform: 'none' }, { transform: v > shownScore ? 'scale(1.16) rotate(-3deg)' : 'scale(.87)' }, { transform: 'none' }], 260, 'ease-out');
     }
     shownScore = v;
     setGoal(v / UI.S.field.target);
@@ -71,24 +146,25 @@
     const chip = $('#field-chip');
     chip.classList.toggle('boss', !!boss);
     const ante = `Ante ${S.ante}${S.ante <= C.antes ? '/' + C.antes : ''}`, name = boss ? boss.name : B.name;
-    $('.ante', chip).innerHTML = ante + (boss ? ' ' + ML.icon(boss.icon) + ' Boss' : '');
-    $('.fname', chip).textContent = name;
+    const anteEl = $('.ante', chip), anteHtml = ante + (boss ? ' ' + ML.icon(boss.icon) + ' Boss' : '');
+    if (anteEl._html !== anteHtml) { anteEl.innerHTML = anteHtml; anteEl._html = anteHtml; }
+    setText($('.fname', chip), name);
     chip.classList.toggle('long-name', name.length > 11);
-    chip.setAttribute('aria-label', `${ante}, ${name}. ${boss ? boss.desc + ' ' : ''}Field details`);
+    setAttr(chip, 'aria-label', `${ante}, ${name}. ${boss ? boss.desc + ' ' : ''}Field details`);
     money(S.money);
     number($('#target'), ML.fmt(F.target));
     const detonating = S.phase === 'won' || S.phase === 'over' || UI.detonating;
     const lbl = $('.score-now .lbl');
     if (!detonating) {
       const pv = E.preview(S);
-      if (shownMult !== pv.mult && F.gen) FX.pop($('#mult'), 'bump', 270);
+      if (shownMult !== pv.mult && F.gen) kick($('#mult'), BUMP, 270);
       shownChips = pv.chips; shownMult = pv.mult;
       number($('#chips'), ML.fmt(pv.chips));
       number($('#mult'), ML.fmtMult(pv.mult));
-      lbl.textContent = F.gen ? 'If flags are right' : 'Score';
+      setText(lbl, F.gen ? 'If flags are right' : 'Score');
       score(pv.chips * pv.mult);
     } else if (!UI.detonating && S.result && S.result.score != null) {
-      lbl.textContent = 'Score';
+      setText(lbl, 'Score');
       number($('#chips'), ML.fmt(S.result.chips));
       number($('#mult'), ML.fmtMult(S.result.mult));
       score(S.result.score);
@@ -108,8 +184,9 @@
     if (row.childElementCount !== F.digsMax) row.innerHTML = '<span class="pip"></span>'.repeat(F.digsMax);
     for (let k = 0; k < F.digsMax; k++) row.children[k].classList.toggle('used', k >= F.digsLeft);
     el.classList.toggle('none', F.gen && F.digsLeft === 0 && S.phase === 'field');
-    el.title = F.gen ? F.digsLeft + ' digs left' : 'First dig is free, then ' + F.digsLeft + ' digs';
-    el.setAttribute('aria-label', el.title);
+    const title = F.gen ? F.digsLeft + ' digs left' : 'First dig is free, then ' + F.digsLeft + ' digs';
+    if (el.title !== title) el.title = title;
+    setAttr(el, 'aria-label', title);
   }
   function renderFuses(burnIdx) {
     const S = UI.S, el = $('#fuses');
@@ -119,15 +196,16 @@
       row.children[k].classList.toggle('out', k >= S.fuses);
       if (k === burnIdx) FX.pop(row.children[k], 'burn', 550);
     }
-    el.setAttribute('aria-label', S.fuses + ' of ' + S.maxFuses + ' fuses left');
+    setAttr(el, 'aria-label', S.fuses + ' of ' + S.maxFuses + ' fuses left');
   }
   function renderDet() {
     const S = UI.S, F = S.field, b = $('#btn-det');
-    const can = S.phase === 'field' && !UI.busy;
-    b.disabled = !can;
+    // Stays live while a dig plays out (a press waits its turn), so it doesn't flash disabled on every dig.
+    const can = S.phase === 'field';
+    if (b.disabled === can) b.disabled = !can;
     b.classList.toggle('armed', detArm && can);
     b.classList.toggle('ready', can && !detArm && (F.digsLeft === 0 || E.safeLeft(F) === 0));
-    $('.det-label', b).textContent = detArm && can ? 'Tap again' : 'Detonate';
+    setText($('.det-label', b), detArm && can ? 'Tap again' : 'Detonate');
   }
   const jester = `<svg viewBox="0 0 32 28" aria-hidden="true" fill="currentColor">
     <path d="M6 19Q6 12 3 10Q9 8 12 14Q12 4 23 3Q18 8 20 15Q24 10 29 13Q25 15 25 19Z"/>
@@ -135,27 +213,53 @@
   </svg>`;
   UI.renderDock = function () {
     const S = UI.S; if (!S) return;
-    $('#joker-count').textContent = `${S.jokers.length}/${C.maxJokers}`;
-    $('#tool-count').textContent = `${S.tools.length}/${C.maxTools}`;
-    let jh = '';
-    for (let k = 0; k < C.maxJokers; k++) {
-      const j = S.jokers[k];
-      if (!j) { jh += `<div class="jk empty" aria-hidden="true">${jester}</div>`; continue; }
-      const J = ML.JOKERS[j.id], v = J.now ? J.now(S, j) : '';
-      jh += `<button class="jk" data-uid="${j.uid}" style="--rc:var(--c-${['', 'common', 'uncommon', 'rare'][J.rarity]})" title="${J.name}: ${J.desc}" aria-label="${J.name}: ${J.desc} ${v}">${UI.portrait(j.id)}<span class="jn">${J.name}</span>${v && /^[+x]/.test(v) ? `<span class="val">${v}</span>` : ''}</button>`;
+    setText($('#joker-count'), `${S.jokers.length}/${C.maxJokers}`);
+    setText($('#tool-count'), `${S.tools.length}/${C.maxTools}`);
+    // Rebuild a row only when its cards changed: a rebuild reloads the art and restarts every animation in it.
+    const jbox = $('#jokers'), tbox = $('#tools');
+    const jsig = C.maxJokers + '|' + S.jokers.map(j => j.uid + ':' + j.id + ':' + UI.portrait(j.id)).join('|');
+    if (jbox._sig !== jsig || jbox._first !== jbox.firstElementChild) {
+      let jh = '';
+      for (let k = 0; k < C.maxJokers; k++) {
+        const j = S.jokers[k];
+        if (!j) { jh += `<div class="jk empty" aria-hidden="true">${jester}</div>`; continue; }
+        const J = ML.JOKERS[j.id], v = J.now ? J.now(S, j) : '';
+        jh += `<button class="jk" data-uid="${j.uid}" style="--rc:var(--c-${['', 'common', 'uncommon', 'rare'][J.rarity]})" title="${J.name}: ${J.desc}" aria-label="${J.name}: ${J.desc} ${v}">${UI.portrait(j.id)}<span class="jn">${J.name}</span>${v && /^[+x]/.test(v) ? `<span class="val">${v}</span>` : ''}</button>`;
+      }
+      jbox.innerHTML = jh;
+      jbox._sig = jsig; jbox._first = jbox.firstElementChild;
+    } else {
+      S.jokers.forEach((j, k) => {
+        const b = jbox.children[k], J = ML.JOKERS[j.id], v = J.now ? J.now(S, j) : '';
+        if (!b) return;
+        setAttr(b, 'aria-label', `${J.name}: ${J.desc} ${v}`);
+        let val = $('.val', b);
+        if (v && /^[+x]/.test(v)) {
+          if (!val) { val = document.createElement('span'); val.className = 'val'; b.appendChild(val); }
+          setText(val, v);
+        } else if (val) val.remove();
+      });
     }
-    $('#jokers').innerHTML = jh;
-    let th = '';
-    for (let k = 0; k < C.maxTools; k++) {
-      const t = S.tools[k];
-      th += t ? `<button class="tool${UI.armedTool === k ? ' on' : ''}" data-k="${k}" aria-pressed="${UI.armedTool === k}" aria-label="${ML.GOODS[t.id].name}" title="${ML.GOODS[t.id].name}">${ML.icon(ML.GOODS[t.id].icon)}</button>` : `<div class="tool empty" aria-hidden="true">+</div>`;
+    const tsig = C.maxTools + '|' + S.tools.map(t => t ? t.uid + ':' + t.id : '-').join('|');
+    if (tbox._sig !== tsig || tbox._first !== tbox.firstElementChild) {
+      let th = '';
+      for (let k = 0; k < C.maxTools; k++) {
+        const t = S.tools[k];
+        th += t ? `<button class="tool${UI.armedTool === k ? ' on' : ''}" data-k="${k}" aria-pressed="${UI.armedTool === k}" aria-label="${ML.GOODS[t.id].name}" title="${ML.GOODS[t.id].name}">${ML.icon(ML.GOODS[t.id].icon)}</button>` : `<div class="tool empty" aria-hidden="true">+</div>`;
+      }
+      tbox.innerHTML = th;
+      tbox._sig = tsig; tbox._first = tbox.firstElementChild;
+    } else {
+      for (const b of tbox.children) {
+        if (!b.dataset.k) continue;
+        const on = UI.armedTool === +b.dataset.k;
+        b.classList.toggle('on', on);
+        setAttr(b, 'aria-pressed', String(on));
+      }
     }
-    $('#tools').innerHTML = th;
-    $('#btn-bag .cnt').textContent = S.bag.length;
-    $('#btn-bag').setAttribute('aria-label', `Your bag: ${S.bag.length} mines`);
-    $$('.mode-b').forEach(b => {
-      b.setAttribute('aria-pressed', String(b.dataset.mode === UI.mode));
-    });
+    setText($('#btn-bag .cnt'), String(S.bag.length));
+    setAttr($('#btn-bag'), 'aria-label', `Your bag: ${S.bag.length} mines`);
+    $$('.mode-b').forEach(b => setAttr(b, 'aria-pressed', String(b.dataset.mode === UI.mode)));
   };
   UI.renderAll = function () { buildBoard(); UI.paintAll(); UI.renderHud(); UI.renderDock(); UI.fitBoard(); UI.showIntroBanner(); };
 
@@ -165,6 +269,7 @@
     if (builtFor === F && tiles.length === F.N) return;
     clearTimeout(chordTimer); clearTimeout(detTimer);
     pending = chordArm = cursor = -1; detArm = false;
+    dropHeld();
     builtFor = F;
     board.style.setProperty('--w', F.W);
     board.removeAttribute('aria-activedescendant');
@@ -202,13 +307,14 @@
     if (s === ST.OPEN) {
       cls += ' o';
       const n = F.num[i];
-      if (F.fog[i]) html = `<span class="n fog${o.fresh ? ' new' : ''}">?</span>`;
-      else if (n > 0) { html = `<span class="n n${n}${o.fresh ? ' new' : ''}">${n}</span>`; cls += ' cn'; }
+      if (F.fog[i]) html = `<span class="n fog">?</span>`;
+      else if (n > 0) { html = `<span class="n n${n}">${n}</span>`; cls += ' cn'; }
       const nb = [[r - 1, c, 'eT'], [r + 1, c, 'eB'], [r, c - 1, 'eL'], [r, c + 1, 'eR']];
       for (const [rr, cc, k] of nb) if (rr >= 0 && rr < F.H && cc >= 0 && cc < F.W && isGrass(F.st[rr * F.W + cc])) cls += ' ' + k;
     } else if (s === ST.FLAG || s === ST.SURE || s === ST.FIZZ) {
       cls += s === ST.SURE ? ' s' : s === ST.FLAG ? ' f' : ' z';
-      html = `<img class="flag-ic${o.fresh ? ' new' : ''}" alt="" draggable="false" src="art/flag.webp">`;
+      // A background-image span: an <img> per flag reloads and flickers on iOS each time it is re-inserted.
+      html = '<span class="flag-ic"></span>';
     } else if (s === ST.DUG) { cls += ' x'; html = ML.mineSvg(F.mine[i]); }
     else if (s === ST.BLAST) { cls += ' bl'; html = ML.mineSvg(F.mine[i]); }
     else if (s === ST.WENT) { cls += ' w det-on'; html = ML.mineSvg(F.mine[i]); }
@@ -216,9 +322,13 @@
     if (s === ST.HID && F.hint[i]) cls += ' h';
     if (isGrass(s) && s !== ST.FIZZ && !o.reveal) cls += ' turf';
     if (i === cursor) cls += ' cur';
-    el.className = cls;
-    el.innerHTML = html;
-    el.setAttribute('aria-label', `Row ${r + 1}, column ${c + 1}: ` + (s === ST.OPEN ? (F.fog[i] ? 'hidden number' : F.num[i] ? String(F.num[i]) : 'blank')
+    if (el.className !== cls) el.className = cls;
+    // Only rebuild the inside when it shows something else (or should play its entrance again).
+    if (o.fresh || el._html !== html) {
+      el.innerHTML = o.fresh && html && !FX.calm ? html.replace(/class="(n|flag-ic)\b/, 'class="$1 new') : html;
+      el._html = html;
+    }
+    setAttr(el, 'aria-label', `Row ${r + 1}, column ${c + 1}: ` + (s === ST.OPEN ? (F.fog[i] ? 'hidden number' : F.num[i] ? String(F.num[i]) : 'blank')
       : s === ST.FLAG ? 'flag' : s === ST.SURE ? 'sure flag' : s === ST.WENT ? 'mine, went off' : s === ST.DUG ? 'mine, dug up' : s === ST.BLAST ? 'mine, blown out' : s === ST.FIZZ ? 'wrong flag' : F.hint[i] ? 'safe grass' : 'grass'));
   }
   UI.paintTile = paintTile;
@@ -274,8 +384,38 @@
   }
   UI.setMode = function (m) { UI.mode = m; UI.renderDock(); SFX.ui(); };
 
-  async function onTap(i) {
-    const S = UI.S; if (!S || UI.busy) return;
+  // A tap or long-press made while an animation plays is kept (the newest one wins), the animation is
+  // fast-forwarded, and the input is applied as soon as the board is free, if it still makes sense then.
+  function hold(kind, i) {
+    const S = UI.S; if (!S || UI.detonating || !E.canAct(S)) return;
+    if (kind === 'det' && S.phase !== 'field') return;
+    const F = S.field;
+    if (held && held.kind === kind && held.i === i && held.F === F && held.mode === UI.mode && kind === 'tap' && UI.armedTool < 0) held.n = 2;
+    else held = { kind, i, n: 1, S, F, st: i >= 0 ? F.st[i] : -1, mode: UI.mode, tool: UI.armedTool };
+    heldGen++;
+    skipNow();
+  }
+  function dropHeld() { held = null; heldGen++; }
+  async function runHeld() {
+    const q = held; if (!q || UI.busy) return;
+    held = null;
+    const gen = ++heldGen;
+    const ok = () => gen === heldGen && !UI.busy && !UI.detonating && UI.S === q.S && UI.S.field === q.F && E.canAct(q.S) &&
+      UI.mode === q.mode && UI.armedTool === q.tool && !$('.modal-back') && $('#scr-game').classList.contains('on');
+    for (let n = 0; n < q.n && ok(); n++) {
+      if (q.kind === 'det') { UI.detonatePressed(true); break; }
+      if (q.kind === 'menu') { UI.openMenu(); break; }
+      // Never apply it twice to a tile that changed under the first one (a dig, a flag).
+      if (q.F.st[q.i] !== q.st) break;
+      if (q.kind === 'long') onLong(q.i, true);
+      else await onTap(q.i, true);
+    }
+  }
+
+  async function onTap(i, replay) {
+    const S = UI.S; if (!S) return;
+    if (UI.busy) { hold('tap', i); return; }
+    if (!replay) dropHeld();
     const F = S.field;
     if (S.phase !== 'intro' && S.phase !== 'field') return;
     $('#board').classList.remove('arriving');
@@ -292,8 +432,10 @@
       UI.tipOnce('flagged', UI.touch ? 'That tile is flagged. Long-press it to take the flag off.' : 'That tile is flagged. Right-click it to take the flag off.', '');
     }
   }
-  function onLong(i) {
-    const S = UI.S; if (!S || UI.busy) return;
+  function onLong(i, replay) {
+    const S = UI.S; if (!S) return;
+    if (UI.busy) { hold('long', i); return; }
+    if (!replay) dropHeld();
     if (UI.armedTool >= 0) return;
     if (S.phase === 'intro') { UI.toast('Dig first. Your first dig is free.'); return; }
     if (S.phase !== 'field') return;
@@ -397,10 +539,12 @@
 
   function initInput() {
     const board = $('#board');
-    // A missing art file must never make a flagged cell look diggable.
-    board.addEventListener('error', e => {
-      if (e.target.matches('img.flag-ic')) e.target.outerHTML = ML.FLAG_SVG;
-    }, true);
+    // A missing art file must never make a flagged cell look diggable: fall back to the drawn flag.
+    const art = new Image();
+    art.onerror = () => document.documentElement.classList.add('no-flag-art');
+    art.src = 'art/flag.webp';
+    // Drop the entrance class once it has played, so the pop can never replay on a later restyle.
+    board.addEventListener('animationend', (e) => { if (e.target.classList.contains('new')) e.target.classList.remove('new'); });
     const middle = () => Math.floor(UI.S.field.H / 2) * UI.S.field.W + Math.floor(UI.S.field.W / 2);
     board.addEventListener('focus', () => { if (cursor < 0 && board.matches(':focus-visible')) setCursor(middle()); });
     let press = null;
@@ -444,7 +588,7 @@
     $('#jokers').addEventListener('click', (e) => { const b = e.target.closest('.jk[data-uid]'); if (b) UI.openJoker(+b.dataset.uid); });
     $('#btn-bag').addEventListener('click', () => UI.openBag());
     $('#field-chip').addEventListener('click', () => UI.openFieldInfo());
-    $('#btn-menu').addEventListener('click', () => UI.openMenu());
+    $('#btn-menu').addEventListener('click', () => { if (UI.busy) hold('menu', -1); else UI.openMenu(); });
     $('#btn-menu').innerHTML = ML.icon('menu');
     addEventListener('keydown', (e) => {
       if (!UI.S || !$('#scr-game').classList.contains('on')) return;
@@ -496,8 +640,10 @@
   UI.stopTimer = function () { clearInterval(timerInt); $('#timer').hidden = true; };
 
   // ---------------------------------------------------------------- detonate
-  UI.detonatePressed = function () {
-    const S = UI.S; if (!S || S.phase !== 'field' || UI.busy) return;
+  UI.detonatePressed = function (replay) {
+    const S = UI.S; if (!S || S.phase !== 'field') return;
+    if (UI.busy) { hold('det', -1); return; }
+    if (!replay) dropHeld();
     const F = S.field;
     const early = F.digsLeft > 0 && E.safeLeft(F) > 0;
     if (early && !detArm) {
@@ -512,6 +658,7 @@
     const S = UI.S;
     disarm(); UI.armedTool = -1;
     if (S.phase !== 'field' || UI.busy) return;
+    dropHeld();
     UI.stopTimer();
     $('#toasts').replaceChildren();
     const ev = E.detonate(S, { now: Date.now() });
@@ -527,8 +674,8 @@
 
   // ---------------------------------------------------------------- playing events
   const chipsEl = () => $('#chips'), multEl = () => $('#mult'), scoreEl = () => $('#score');
-  function setChips(v) { shownChips = v; number(chipsEl(), ML.fmt(v)); FX.pop($('.cm.chips'), 'bump', 300); }
-  function setMult(v) { shownMult = v; number(multEl(), ML.fmtMult(v)); FX.pop($('.cm.mult'), 'bump', 300); }
+  function setChips(v) { shownChips = v; number(chipsEl(), ML.fmt(v)); kick($('.cm.chips'), KICK, 280); }
+  function setMult(v) { shownMult = v; number(multEl(), ML.fmtMult(v)); kick($('.cm.mult'), KICK, 280); }
   function jokerEl(uid) { return $(`.jk[data-uid="${uid}"]`) || $(`.jk[data-uid]`); }
   function jokerElById(id) { const S = UI.S, j = S.jokers.find(x => x.id === id); return j ? $(`.jk[data-uid="${j.uid}"]`) : null; }
 
@@ -536,7 +683,7 @@
     if (!events || !events.length) return;
     ctx = ctx || {};
     UI.busy = true; renderDet();
-    const skip = () => { FX.skip = true; };
+    const skip = () => skipNow();
     if (events.some(e => e.t === 'detStart')) { document.addEventListener('pointerdown', skip, { once: true }); }
     try {
       for (let k = 0; k < events.length; k++) await playOne(events[k], ctx, events);
@@ -546,6 +693,7 @@
       FX.skip = false; UI.busy = false;
     }
     UI.renderHud();
+    if (held) setTimeout(runHeld, 0);
   };
 
   async function playOne(e, ctx, all) {
@@ -553,25 +701,21 @@
     switch (e.t) {
       case 'start': break;
       case 'open': {
-        const fc = centreOf(e.from != null ? e.from : e.cells[0].i);
+        const at = tileCentres(), fc = at(e.from != null ? e.from : e.cells[0].i);
         mole('hop');
         if (e.dig) { if (ctx.chord) SFX.chord(fc.x); else SFX.dig(fc.x); FX.haptic(8); }
         FX.burst(fc.x, fc.y, ['#aad751', '#a2d149', '#8fbf3f', '#c8a27c'], 10, { speed: 220, up: 160, life: 0.5, size: 7 });
         const byD = new Map();
         for (const c of e.cells) { if (!byD.has(c.d)) byD.set(c.d, []); byD.get(c.d).push(c); }
         const depths = Array.from(byD.keys()).sort((a, b) => a - b);
-        const stepMs = Math.max(12, Math.min(38, 460 / Math.max(1, depths.length)));
-        let k = 0, sampled = 0;
+        let sampled = 0;
         const every = Math.max(1, Math.round(e.cells.length / 40));
-        for (const d of depths) {
-          for (const c of byD.get(d)) {
+        await cascade(depths.length, (k) => {
+          for (const c of byD.get(depths[k])) {
             paintTile(c.i, { fresh: true });
-            if ((sampled++ % every) === 0) { const p = centreOf(c.i); FX.burst(p.x, p.y, ['#aad751', '#a2d149', '#9ccc65'], 3, { speed: 140, up: 140, life: 0.4, size: 5 }); }
+            if ((sampled++ % every) === 0) { const p = at(c.i); FX.burst(p.x, p.y, ['#aad751', '#a2d149', '#9ccc65'], 3, { speed: 140, up: 140, life: 0.4, size: 5 }); }
           }
-          if (depths.length > 1) SFX.tile(k, fc.x);
-          k++;
-          if (depths.length > 1) await FX.wait(stepMs);
-        }
+        }, (k) => SFX.tile(k, fc.x));
         repaintAround(e.cells.map(c => c.i));
         if (e.cells.length >= 12) SFX.rustle(Math.min(10, e.cells.length / 6));
         const gained = e.chips;
@@ -579,17 +723,20 @@
           FX.float('+' + ML.fmt(gained) + ' Chips', fc.x, fc.y - 10, 'chips' + (gained >= 60 ? ' huge' : ''));
           SFX.chips(Math.min(12, Math.floor(gained / 10)), fc.x);
         }
-        if (e.bonus > 0) { const je = jokerElById('cartographer'); if (je) FX.pop(je, 'fire', 420); FX.float('Double Chips!', fc.x, fc.y - 40, 'chips'); }
+        if (e.bonus > 0) { kick(jokerElById('cartographer'), JFIRE, 420); FX.float('Double Chips!', fc.x, fc.y - 40, 'chips'); }
+        // The count-up runs on its own: the next tap never waits for it.
+        const from = shownChips;
+        shownChips = e.total;
         sizeNumber(chipsEl(), ML.fmt(e.total));
-        await FX.countTo(chipsEl(), shownChips, e.total, FX.calm ? 1 : 300);
-        shownChips = e.total; FX.pop($('.cm.chips'), 'bump', 300);
+        countUp(chipsEl(), from, e.total, 180, () => kick($('.cm.chips'), KICK, 280));
+        if (S.phase === 'field') { const pv = E.preview(S); score(pv.chips * pv.mult, 180); }
         UI.renderHud();
         break;
       }
       case 'boom': {
         mole('duck');
         const el = tiles[e.i], c = centreOf(e.i);
-        paintTile(e.i); el.classList.add('flash');
+        paintTile(e.i); flash(el);
         FX.shake(0.8); FX.haptic([40, 30, 80]);
         FX.burst(c.x, c.y, ['#ff7043', '#ffca28', '#6d4c41', '#3e2723', '#ff5722'], 46, { speed: 460, up: 220, life: 0.85, size: 8 });
         FX.burst(c.x, c.y, '#ffe0b2', 16, { speed: 600, up: 0, g: 0, life: 0.3, size: 10, shape: 'spark' });
@@ -599,44 +746,44 @@
           renderFuses(S.fuses);
           UI.toast(S.fuses > 0 ? `Boom! A fuse burnt out. ${S.fuses} left.` : 'Boom! That was your last fuse.', 'warn', 3000);
         } else if (e.saved === 'steel') UI.toast('A Steel mine. No fuse lost.', 'gold');
-        else if (e.saved === 'insurance') { const je = jokerElById('insurance'); if (je) FX.pop(je, 'fire', 420); UI.toast('Insurance paid out. No fuse lost.', 'gold'); }
-        await FX.wait(520);
+        else if (e.saved === 'insurance') { kick(jokerElById('insurance'), JFIRE, 420); UI.toast('Insurance paid out. No fuse lost.', 'gold'); }
+        await wait(520);
         break;
       }
       case 'dead': {
-        await FX.wait(300);
+        await wait(300);
         $('#board').classList.add('lost');
         for (let i = 0; i < F.N; i++) if ((F.st[i] === ST.HID || F.st[i] === ST.FLAG) && F.mine[i]) paintTile(i, { reveal: true });
         SFX.lose();
         resultBanner(false, 0, 0, 'Out of fuses');
-        await FX.wait(1100);
+        await wait(1100);
         break;
       }
       case 'tool': {
         const c = e.i != null ? centreOf(e.i) : FX.centre($('#tools'));
-        if (e.id === 'spade') { SFX.spade(); FX.pop($('#digs'), 'bump'); FX.float('+1 dig', c.x, c.y - 20, 'chips'); renderDigs(); await FX.wait(250); }
-        else if (e.id === 'probe') { SFX.probe(); FX.ring(c.x, c.y, '#ffffff', 40, 0.35, 4); await FX.wait(200); }
+        if (e.id === 'spade') { SFX.spade(); FX.pop($('#digs'), 'bump'); FX.float('+1 dig', c.x, c.y - 20, 'chips'); renderDigs(); await wait(250); }
+        else if (e.id === 'probe') { SFX.probe(); FX.ring(c.x, c.y, '#ffffff', 40, 0.35, 4); await wait(200); }
         else if (e.id === 'sonar') {
           SFX.sonar();
           for (let r = 0; r < 3; r++) setTimeout(() => FX.ring(c.x, c.y, '#b2ff59', 90, 0.7, 5), r * 160);
-          await FX.wait(300);
+          await wait(300);
           for (const j of e.sure) paintTile(j, { fresh: true });
           for (const j of e.safe) paintTile(j);
           if (e.sure.length) SFX.flag(true, c.x);
           UI.toast(e.sure.length ? `Sonar found ${e.sure.length} mine${e.sure.length > 1 ? 's' : ''}. They're flagged for sure.` : 'Sonar: no mines there.', 'gold');
-          await FX.wait(300);
+          await wait(300);
         } else if (e.id === 'dynamite') {
-          SFX.lit(); await FX.wait(350);
+          SFX.lit(); await wait(350);
           SFX.boom(c.x); FX.shake(0.6); FX.haptic([30, 20, 60]);
           FX.burst(c.x, c.y, ['#ff7043', '#ffca28', '#6d4c41', '#d32f2f'], 50, { speed: 480, up: 200, life: 0.8, size: 8 });
           FX.ring(c.x, c.y, '#ffcc80', 130, 0.5, 12);
           for (const j of e.blasted) paintTile(j);
           if (e.blasted.length) UI.toast(`${e.blasted.length} mine${e.blasted.length > 1 ? 's' : ''} blown out. They go off with your flags.`, 'gold');
-          await FX.wait(300);
+          await wait(300);
         }
         break;
       }
-      case 'sure': for (const j of e.cells) paintTile(j, { fresh: true }); SFX.flag(true); UI.toast('A mine! It gets a sure flag.', 'gold'); await FX.wait(250); break;
+      case 'sure': for (const j of e.cells) paintTile(j, { fresh: true }); SFX.flag(true); UI.toast('A mine! It gets a sure flag.', 'gold'); await wait(250); break;
 
       // ---- the detonation
       case 'detStart': {
@@ -646,12 +793,12 @@
         setMult(1); shownChips = e.chips; number(chipsEl(), ML.fmt(e.chips));
         score(0);
         SFX.lit();
-        await FX.wait(e.count ? 380 : 200);
+        await wait(e.count ? 380 : 200);
         break;
       }
       case 'pop': {
         const c = centreOf(e.i), M = ML.MINES[e.type] || ML.MINES.plain;
-        if (e.rep === 0) paintTile(e.i); else FX.pop(tiles[e.i], 'flash', 220);
+        if (e.rep === 0) paintTile(e.i); else flash(tiles[e.i]);
         const n = e.k + e.rep;
         FX.burst(c.x, c.y, [M.color, M.core, '#fff3e0', '#ffcc80'], 22, { speed: 330, up: 160, life: 0.6, size: 7 });
         FX.burst(c.x, c.y, '#fff8e1', 8, { speed: 420, up: 0, g: 0, life: 0.22, size: 8, shape: 'spark' });
@@ -661,18 +808,18 @@
         const mbox = FX.centre($('.cm.mult'));
         for (const p of e.parts) {
           let from = c;
-          if (p.src === 'joker') { const je = jokerEl(p.uid); if (je) { FX.pop(je, 'fire', 420); from = FX.centre(je); } SFX.joker(n, from.x); }
-          if (p.money) { FX.float('+$' + p.money, from.x, from.y - 18, 'money'); SFX.coin(n); money(e.money); FX.pop($('#money'), 'bump', 350); }
+          if (p.src === 'joker') { const je = jokerEl(p.uid); if (je) { kick(je, JFIRE, 420); from = FX.centre(je); } SFX.joker(n, from.x); }
+          if (p.money) { FX.float('+$' + p.money, from.x, from.y - 18, 'money'); SFX.coin(n); money(e.money); kick($('#money'), BUMP, 350); }
           if (p.xmult) FX.fly('x' + ML.fmtMult(p.xmult), from, mbox, 'x', 360);
           else if (p.mult) FX.fly('+' + ML.fmtMult(p.mult), from, mbox, '', 360);
           if (p.src === 'lucky' && p.mult) FX.float('Lucky!', c.x, c.y - 30, 'money');
         }
         const gap = Math.max(95, 300 * Math.pow(0.9, n));
-        await FX.wait(Math.min(260, gap));
+        await wait(Math.min(260, gap));
         setMult(e.mult);
         if (e.parts.some(p => p.xmult)) SFX.xmult(n); else SFX.mult(Math.min(14, n));
         score(Math.floor(shownChips * e.mult));
-        await FX.wait(Math.max(0, gap - 200));
+        await wait(Math.max(0, gap - 200));
         break;
       }
       case 'fizzle': {
@@ -682,51 +829,54 @@
         SFX.fizzle(c.x); FX.haptic(4);
         if (e.pen) { FX.float('-' + e.pen + ' Mult', c.x, c.y - 12, 'bad'); }
         else FX.float('Wrong, but free', c.x, c.y - 12, 'money');
-        await FX.wait(220);
+        await wait(220);
         setMult(e.mult);
         score(Math.floor(shownChips * e.mult));
-        await FX.wait(200);
+        await wait(200);
         break;
       }
       case 'shatter': {
         const c = centreOf(e.i);
         SFX.shatter(); FX.burst(c.x, c.y, ['#e0f7fa', '#48e6f1', '#b2ebf2'], 26, { speed: 380, up: 120, life: 0.6, size: 6, shape: 'blade' });
         FX.float('Shattered', c.x, c.y + 20, 'bad');
-        await FX.wait(260);
+        await wait(260);
         break;
       }
       case 'bonus': {
         const je = jokerElById(e.id), from = je ? FX.centre(je) : FX.centre($('.cm.mult'));
-        if (je) FX.pop(je, 'fire', 420);
+        kick(je, JFIRE, 420);
         SFX.joker(4, from.x);
-        await FX.fly('+' + e.mult, from, FX.centre($('.cm.mult')), '', 380);
+        await skippable(FX.fly('+' + e.mult, from, FX.centre($('.cm.mult')), '', 380));
         setMult(e.totalMult); SFX.mult(6);
         score(Math.floor(shownChips * e.totalMult));
-        await FX.wait(160);
+        await wait(160);
         break;
       }
       case 'joker': {
         const je = jokerEl(e.uid), from = je ? FX.centre(je) : FX.centre($('.cm.mult'));
-        if (je) FX.pop(je, 'fire', 420);
+        kick(je, JFIRE, 420);
         const k = all.indexOf(e);
         SFX.joker(k % 8, from.x);
         if (e.chips) {
-          await FX.fly('+' + ML.fmt(e.chips), from, FX.centre($('.cm.chips')), 'chips', 380);
+          await skippable(FX.fly('+' + ML.fmt(e.chips), from, FX.centre($('.cm.chips')), 'chips', 380));
           setChips(e.totalChips); SFX.chips(8);
         }
-        if (e.mult) { await FX.fly('+' + ML.fmtMult(e.mult), from, FX.centre($('.cm.mult')), '', 380); setMult(e.totalMult); SFX.mult(8); }
-        if (e.xmult) { await FX.fly('x' + ML.fmtMult(e.xmult), from, FX.centre($('.cm.mult')), 'x', 380); setMult(e.totalMult); SFX.xmult(6); FX.shake(0.25); }
+        if (e.mult) { await skippable(FX.fly('+' + ML.fmtMult(e.mult), from, FX.centre($('.cm.mult')), '', 380)); setMult(e.totalMult); SFX.mult(8); }
+        if (e.xmult) { await skippable(FX.fly('x' + ML.fmtMult(e.xmult), from, FX.centre($('.cm.mult')), 'x', 380)); setMult(e.totalMult); SFX.xmult(6); FX.shake(0.25); }
         score(Math.floor(shownChips * shownMult));
-        await FX.wait(200);
+        await wait(200);
         break;
       }
       case 'final': {
-        await FX.wait(150);
-        const big = e.won && e.score >= e.target * 2;
+        await wait(150);
+        const big = e.won && e.score >= e.target * 2, sEl = scoreEl();
         SFX.total(e.won);
         FX.shake(e.won ? 0.5 : 0.15);
-        sizeNumber(scoreEl(), ML.fmt(e.score));
-        await FX.countTo(scoreEl(), 0, e.score, FX.calm ? 1 : e.won ? 700 : 500);
+        sizeNumber(sEl, ML.fmt(e.score));
+        stopCount(sEl);
+        // Carry on from the running score the pops built up. Restarting at 0 looked like the score dropped.
+        if (shownScore !== e.score) await FX.countTo(sEl, shownScore, e.score, FX.calm ? 1 : e.won ? 700 : 500);
+        kick(sEl, [{ transform: 'none' }, { transform: 'scale(1.22) rotate(-3deg)' }, { transform: 'none' }], 360, 'ease-out');
         score(e.score);
         mole(e.won ? 'cheer' : 'duck');
         const board = $('#board');
@@ -743,11 +893,32 @@
           SFX.lose(); FX.haptic(80);
         }
         resultBanner(e.won, e.score, e.target);
-        await FX.wait(e.won ? 1100 : 1300);
+        await wait(e.won ? 1100 : 1300);
         break;
       }
       default: break;
     }
+  }
+  // A flood opens ring by ring, the whole of it in under ~280 ms. Each frame paints every ring that is due,
+  // so a slow frame never stretches it; skipping (a tap) paints the rest at once.
+  function cascade(n, paint, tick) {
+    let k = 0;
+    const upTo = (m) => { if (m <= k) return; while (k < m) paint(k++); if (n > 1) tick(k - 1); };
+    const total = FX.dur(Math.min(260, 34 * (n - 1)));
+    if (n <= 1 || total <= 16 || FX.calm || document.hidden) { upTo(n); return Promise.resolve(); }
+    upTo(1);
+    const t0 = performance.now();
+    return new Promise((done) => {
+      let over = false;
+      const end = () => { if (over) return; over = true; upTo(n); done(); };
+      const step = (t) => {
+        if (over) return;
+        upTo(FX.skip ? n : Math.min(n, 1 + Math.floor(Math.max(0, t - t0) / total * (n - 1))));
+        if (k >= n) end(); else requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+      setTimeout(end, total + 250);
+    });
   }
   // After a win the rest of the field blows open in a wave from the middle.
   async function sweepWin() {
@@ -757,16 +928,18 @@
     if (!rest.length) return;
     rest.sort((a, b) => Math.hypot(a % F.W - cx, ((a / F.W) | 0) - cy) - Math.hypot(b % F.W - cx, ((b / F.W) | 0) - cy));
     SFX.rustle(10);
+    const at = tileCentres();
     const batch = Math.max(1, Math.ceil(rest.length / 10));
     for (let k = 0; k < rest.length; k += batch) {
       for (const i of rest.slice(k, k + batch)) {
         const el = tiles[i];
         el.classList.remove('turf', 'h');
         if (F.mine[i]) { el.className = el.className.replace(/\b(f|s)\b/g, '') + ' x'; el.innerHTML = ML.mineSvg(F.mine[i]); }
-        else { el.classList.add('o'); el.innerHTML = F.num[i] && !F.fog[i] ? `<span class="n n${F.num[i]} new">${F.num[i]}</span>` : ''; }
-        if (Math.random() < 0.35) { const p = centreOf(i); FX.burst(p.x, p.y, ['#aad751', '#a2d149'], 3, { speed: 160, up: 160, life: 0.4, size: 5 }); }
+        else { el.classList.add('o'); el.innerHTML = F.num[i] && !F.fog[i] ? `<span class="n n${F.num[i]}${FX.calm ? '' : ' new'}">${F.num[i]}</span>` : ''; }
+        el._html = null;
+        if (Math.random() < 0.35) { const p = at(i); FX.burst(p.x, p.y, ['#aad751', '#a2d149'], 3, { speed: 160, up: 160, life: 0.4, size: 5 }); }
       }
-      await FX.wait(30);
+      await wait(30);
     }
   }
 })(window.ML = window.ML || {});

@@ -188,6 +188,34 @@ function S0size(ante, bag, boss) {
   ok(E.buy(saved, 'voucher', 0).ok && [1, 2].every(n => saved.levels[n] === levels[n] + 1), 'Field School');
 })();
 
+// ---- packs are paid for on opening and lock the shop until a card is taken
+(function () {
+  const S = E.newRun({ seed: 'PACKS' });
+  E.openShop(S);
+  const sh = S.shop, [mine, tool] = sh.packs;
+  S.money = 3;
+  ok(!E.openPack(S, 0).ok && S.money === 3 && !mine.opened, 'unaffordable pack opened');
+  S.money = 30;
+  ok(!E.pickPack(S, 0, 0).ok && S.money === 30, 'picked from an unopened pack');
+  ok(E.openPack(S, 0).ok && S.money === 30 - mine.cost && mine.opened && !mine.sold, 'pack opening charges');
+  const paid = S.money, bag = S.bag.length;
+  ok(E.pendingPack(S) === 0 && !E.openPack(S, 0).ok && !E.openPack(S, 1).ok && S.money === paid, 'pack opened twice');
+  ok(E.shopIssue(S, 'joker', 0) === 'pending' && !E.buy(S, 'joker', 0).ok && !E.buy(S, 'voucher', 0).ok, 'shop open during a pack');
+  ok(!E.reroll(S) && !E.nextField(S) && S.phase === 'shop' && S.money === paid, 'left a pack without picking');
+  const copy = E.upgradeSave(JSON.parse(JSON.stringify(S)));
+  ok(E.pendingPack(copy) === 0 && copy.money === paid, 'pending pack lost on reload');
+  ok(!E.pickPack(S, 0, 3).ok && !E.pickPack(S, 0).ok && S.bag.length === bag, 'bad pick accepted');
+  const r = E.pickPack(S, 0, 1);
+  ok(r.ok && r.pick === mine.choices[1] && S.bag.at(-1).type === mine.choices[1] && S.money === paid && mine.sold, 'pick awarded');
+  ok(E.pendingPack(S) === -1 && !E.pickPack(S, 0, 2).ok && S.bag.length === bag + 1, 'picked twice');
+  for (const id of ['probe', 'spade']) S.tools.push({ uid: S.nextUid++, id });
+  ok(E.shopIssue(S, 'pack', 1) === 'tools' && !E.openPack(S, 1).ok, 'tool pack opened with full slots');
+  S.tools.pop();
+  const level = S.levels[tool.survey];
+  ok(E.openPack(S, 1).ok && E.buy(S, 'pack', 1, 2).ok && S.tools.at(-1).id === tool.choices[2] && S.levels[tool.survey] === level + 1, 'buy picks an opened pack');
+  ok(E.reroll(S) && E.nextField(S), 'shop unlocked after the pick');
+})();
+
 // ---- determinism: same seed and same moves give the same run
 (function () {
   const play = (seed) => {
