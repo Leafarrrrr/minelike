@@ -42,6 +42,23 @@ body:has(.modal.shop) #toasts { top: auto; bottom: max(15%, calc(env(safe-area-i
   --bottom: max(5.5cqh, calc(env(safe-area-inset-bottom) + 9px));
   --outline: 0 .09em 0 #2b101c, 0 .14em .06em #2b101c77;
 }
+/* Until its pictures are in, the shop shows a short "stocking" line instead of half-built shelves. */
+.shop .sp-stage.sp-loading { background-image: none; }
+.sp-stage.sp-loading > * { visibility: hidden; }
+.sp-stage.sp-loading::after {
+  content: 'Stocking the shelves'; position: absolute; inset: 0; display: grid; place-content: center; gap: 14px;
+  color: #ffe9a8; font: 400 clamp(20px, 6.4vw, 28px)/1 var(--pop); text-shadow: 0 2px #1a0813;
+  background: radial-gradient(circle at 50% 48%, #4a2440, transparent 60%);
+  animation: spFade .3s .25s both;
+}
+.sp-stage.sp-loading::before {
+  content: ''; position: absolute; left: 50%; top: calc(50% + 34px); z-index: 1; width: 66px; height: 14px; translate: -50% 0;
+  background: radial-gradient(circle closest-side, #ffcf3f 88%, transparent) 0 50% / 14px 14px no-repeat,
+    radial-gradient(circle closest-side, #ffcf3f 88%, transparent) 50% 50% / 14px 14px no-repeat,
+    radial-gradient(circle closest-side, #ffcf3f 88%, transparent) 100% 50% / 14px 14px no-repeat;
+  animation: spFade .3s .25s both, spDots 1s .25s ease-in-out infinite;
+}
+@keyframes spDots { 0%,100% { opacity: .45; } 50% { opacity: 1; } }
 .shop button {
   display: flex; justify-content: center; align-items: center; background: none; border: 0;
   padding: 0; min-width: 0; min-height: 0; line-height: 1; color: inherit;

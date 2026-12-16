@@ -219,6 +219,9 @@
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* offline cache is optional */ }));
     }
+    // Fetch the shop's pictures in the background once the title screen is up.
+    const warm = () => setTimeout(() => UI.warmShop(), 900);
+    if (document.readyState === 'complete') warm(); else addEventListener('load', warm, { once: true });
     UI.toTitle();
   }
   boot();

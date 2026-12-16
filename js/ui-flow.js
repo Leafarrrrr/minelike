@@ -61,6 +61,7 @@
 
   UI.showCashout = function () {
     const S = UI.S, c = E.cashout(S), r = S.result;
+    UI.warmShop();
     const html = `<h2>Field cleared</h2><p class="sub">You scored ${ML.fmt(r.score)}. You needed ${ML.fmt(r.target)}.</p>
       <div class="lines">${c.lines.map((l, k) => `<div class="line" style="animation:sheetIn .3s ${0.08 * k + 0.1}s both"><span>${l.label}</span><b>+$${l.amount}</b></div>`).join('')}
       <div class="line total"><span>Total</span><b>+$${c.total}</b></div></div>

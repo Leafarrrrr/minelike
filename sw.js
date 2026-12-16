@@ -1,5 +1,5 @@
 /* Minelike offline cache. The game is fetched fresh when you're online and played from this cache when you're not. */
-const CACHE = 'minelike-v4';
+const CACHE = 'minelike-v5';
 const ART = [
   'bag', 'bomb', 'book', 'cart', 'coin', 'compass', 'dizzy', 'dusk', 'field', 'flag', 'gear', 'gold',
   'j-bearer', 'j-gambler', 'land-glass', 'land-gold', 'land-lucky', 'land-plain', 'land-twin',
@@ -40,9 +40,13 @@ self.addEventListener('fetch', (e) => {
     return res;
   });
   e.waitUntil(fresh.then(() => {}, () => {}));
+  // Pictures, fonts and icons come straight from the cache (refreshed in the background for next
+  // time), so on a slow phone connection nothing on screen waits for the network to appear.
+  const still = /\/(art|fonts|icons)\//.test(url.pathname);
   e.respondWith((async () => {
     const cached = await caches.match(req, { ignoreSearch: true });
     if (!cached) return fresh.catch(() => caches.match('index.html'));
+    if (still) return cached;
     // Online: use the fresh copy. Offline or a slow connection: play from the cache straight away.
     const slow = new Promise((r) => setTimeout(() => r(cached), 2500));
     return Promise.race([fresh.then((res) => (res.ok ? res : cached), () => cached), slow]);

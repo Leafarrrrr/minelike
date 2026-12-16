@@ -57,6 +57,25 @@
   };
   const glows = { mine: '#5aeaff', tool: '#ff9bfa' };
 
+  // The shop's pictures are fetched and decoded ahead of time, and the shop waits for them,
+  // so a slow phone network can never show an empty slot with only a price tag.
+  const SHOP_ART = ['shop', 'voucher', 'pack-mine', 'pack-tool', 'coin', 'wink', 'bag', 'j-bearer', 'j-gambler', 'mole'];
+  const warmed = new Map(), artReady = new Set();
+  UI.warmArt = function (ids) {
+    return Promise.all(ids.map(id => {
+      if (warmed.has(id)) return warmed.get(id);
+      const im = new Image();
+      const loaded = new Promise((res, rej) => { im.onload = res; im.onerror = rej; });
+      im.src = `art/${id}.webp`;
+      // Safari can reject decode() on a picture that did load, so a failed decode still counts.
+      const job = loaded.then(() => (im.decode ? im.decode().catch(() => {}) : null))
+        .then(() => { artReady.add(id); return im; }, () => { warmed.delete(id); return null; });
+      warmed.set(id, job);
+      return job;
+    }));
+  };
+  UI.warmShop = () => UI.warmArt(SHOP_ART);
+
   const cash = S => `<span class="sp-cash${S.money > 999 ? ' sp-rich' : ''}">${coin}$<b>${ML.fmt(S.money)}</b></span>`;
   const divider = title => `<h3 class="sp-divider"><span>${title}</span></h3>`;
   const tone = id => ['sp-red', 'sp-violet', 'sp-blue'][ML.JOKERS[id].rarity - 1];
@@ -803,15 +822,27 @@
     // ---------------------------------------------------------------- wiring
     stage.innerHTML = stand(S);
     refresh();
-    if (motion()) {
-      const f = floor();
-      f.classList.add('sp-arrive');
-      setTimeout(() => f.classList.remove('sp-arrive'), 1300);
-      [180, 300, 420].forEach((ms, i) => setTimeout(() => { if (live()) SFX.select(i * 2); }, ms));
+    let revealed = false;
+    const reveal = () => {
+      if (revealed || !live()) return;
+      revealed = true;
+      stage.classList.remove('sp-loading');
+      if (motion()) {
+        const f = floor();
+        f.classList.add('sp-arrive');
+        setTimeout(() => f.classList.remove('sp-arrive'), 1300);
+        [180, 300, 420].forEach((ms, i) => setTimeout(() => { if (live()) SFX.select(i * 2); }, ms));
+      }
+      const pending = E.pendingPack(S);
+      if (pending >= 0) unwrap(pending, null);
+      else focus($('.sp-menu', stage));
+    };
+    if (SHOP_ART.every(id => artReady.has(id))) reveal();
+    else {
+      stage.classList.add('sp-loading');
+      UI.warmShop().then(reveal);
+      setTimeout(reveal, 2500);
     }
-    const pending = E.pendingPack(S);
-    if (pending >= 0) unwrap(pending, null);
-    else focus($('.sp-menu', stage));
     m.addEventListener('sp-escape', () => { if (sel) { deselect(); SFX.ui(); } });
     const onResize = () => {
       if (!m.isConnected) { removeEventListener('resize', onResize); return; }
