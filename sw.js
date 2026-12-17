@@ -1,5 +1,5 @@
 /* Minelike offline cache. The game is fetched fresh when you're online and played from this cache when you're not. */
-const CACHE = 'minelike-v7';
+const CACHE = 'minelike-v8';
 const ART = [
   'bag', 'bomb', 'book', 'cart', 'coin', 'compass', 'dizzy', 'dusk', 'field', 'flag', 'gear', 'gold',
   'j-bearer', 'j-gambler', 'land-glass', 'land-gold', 'land-lucky', 'land-plain', 'land-twin',
