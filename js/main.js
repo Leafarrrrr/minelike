@@ -39,6 +39,7 @@
     } catch (e) { /* ignore */ }
     return null;
   }
+  UI.peekRun = loadRun;
 
   UI.applySettings = function () {
     const s = UI.P.settings;
@@ -190,13 +191,7 @@
     guardZoom();
     UI.applySettings();
     $('#btn-new').addEventListener('click', () => { SFX.unlock(); UI.chooseMap(!!loadRun()); });
-    $('#title-stats').addEventListener('click', () => {
-      const P = UI.P;
-      SFX.coin(1);
-      UI.modal(`<h2>Run records</h2><div class="lines">${[['Runs', P.runs], ['Wins', P.wins], ['Best ante', P.bestAnte],
-        ['Best detonation', P.bestScore]].map(([name,n]) => `<div class="line">${name}<b>${ML.fmt(n)}</b></div>`).join('')}</div>
-        <div class="modal-actions"><button class="btn go" data-act="close">Done</button></div>`);
-    });
+    $('#title-stats').addEventListener('click', () => { SFX.coin(1); UI.showRecords(); });
     matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', UI.applySettings);
     $('#btn-continue').addEventListener('click', () => { SFX.unlock(); SFX.ui(); continueRun(); });
     $('#btn-howto').addEventListener('click', () => { SFX.unlock(); UI.openHelp(); });

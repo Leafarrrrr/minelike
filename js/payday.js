@@ -106,9 +106,8 @@
     const score = short(r.score), target = short(r.target);
     const vars = `--ts:${ts.toFixed(3)};--tc:${tc.toFixed(3)};--t-total:${tTotal.toFixed(3)}s;--t-stamper:${tStamper.toFixed(3)}s;--t-slam:${tSlam.toFixed(3)}s;--t-go:${tGo.toFixed(3)}s`;
     const m = UI.modal(sceneHtml({ vars, botH, envH, sumT, ante: S.ante, field: boss ? boss.name : B.name, score, target,
-      long: (score + target).length > 12, rows, total, paid }), { dismiss: false, cls: 'payday' });
+      long: (score + target).length > 12, rows, total, paid }), { dismiss: false, cls: 'payday', backCls: 'pd-back' });
     const back = m.parentElement;
-    back.classList.add('pd-back');
     m.setAttribute('aria-label', `Pay packet: $${total}`);
     const layer = document.createElement('div');
     layer.className = 'pd-fly'; layer.setAttribute('aria-hidden', 'true');
@@ -123,7 +122,8 @@
       let L = 0, T = 0;
       if (WIDE.matches) { const h = $('#hud'); if (h) L = Math.max(0, Math.round(h.getBoundingClientRect().right + 12)); }
       else { const h = $('#scr-game .hud-top'); if (h) T = Math.max(0, Math.round(h.getBoundingClientRect().bottom)); }
-      m.style.setProperty('--pd-l', L + 'px'); m.style.setProperty('--pd-t', T + 'px');
+      // Plain left/top (not custom properties) so placing it doesn't restyle the whole packet again.
+      m.style.left = L + 'px'; m.style.top = T + 'px';
       const W = m.clientWidth, A = m.clientHeight - (parseFloat(getComputedStyle(m).paddingBottom) || 0) - 6;
       const kw = Math.min(W / 390, 1.3);
       // The packet keeps its size first; the window above gives way on short screens.

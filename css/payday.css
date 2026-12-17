@@ -4,7 +4,7 @@
    (window, packet) to fit the space under the HUD. --ts / --tc stretch the intro and collect timing. */
 #modal-root .pd-back { position: fixed; inset: 0; display: block; padding: 0; background: none; animation: none; }
 #modal-root .pd-back .payday {
-  position: fixed; left: var(--pd-l, 0px); top: var(--pd-t, 0px); right: 0; bottom: 0;
+  position: fixed; left: 0; top: 0; right: 0; bottom: 0;
   width: auto; max-width: none; height: auto; max-height: none; margin: 0; padding: 0 0 env(safe-area-inset-bottom);
   border: 0; border-radius: 0; overflow: hidden; overscroll-behavior: none; isolation: isolate;
   box-shadow: 0 -3px 0 #2b101c, 0 -8px 18px #0007;

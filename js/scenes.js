@@ -92,11 +92,7 @@
       if (b === start) {
         const launch = () => { FX.haptic(20); UI.startRun({ map: maps[index].id }); };
         if (!replace) return launch();
-        const confirm = UI.modal(`<h2>Replace saved run?</h2><p>Starting ${maps[index].name} will replace your current run.</p>
-          <div class="modal-actions"><button class="btn ghost" data-act="close">Cancel</button>
-          <button class="btn hot" data-act="replace">Replace run</button></div>`,
-        { onClose: () => UI.chooseMap(true, onClose) });
-        $('[data-act="replace"]', confirm).onclick = launch;
+        UI.confirmReplace(maps[index].name, launch, () => UI.chooseMap(true, onClose));
       }
     });
     m.addEventListener('keydown', e => {
@@ -220,12 +216,7 @@
         UI.$$('button[data-v]', m).forEach(btn => btn.setAttribute('aria-pressed', String(btn === b)));
         commit(); SFX.select(s.speed * 2);
       }
-      if (b.dataset.act === 'reset') {
-        const dialog = UI.modal(`<h2>Reset all progress?</h2><p>This erases your saved run, records and settings on this device.</p>
-          <div class="modal-actions"><button class="btn ghost" data-act="close">Cancel</button>
-          <button class="btn hot" data-act="erase">Erase all</button></div>`, { onClose: () => UI.openSettings(onClose) });
-        $('[data-act="erase"]', dialog).onclick = UI.resetProgress;
-      }
+      if (b.dataset.act === 'reset') UI.confirmReset(() => UI.openSettings(onClose));
     });
   };
 })(window.ML = window.ML || {});
