@@ -1,5 +1,5 @@
 /* Minelike - the Mining Co. screens: the pause lamp room, the bag's specimen crate, WANTED posters for
-   jokers, the tool roll, the railway departures board, the safety signs, the Gazette for a win, the
+   crew, the tool roll, the railway departures board, the safety signs, the Gazette for a win, the
    service record and the DANGER sign over the plunger for the two things you can't undo.
    Each screen is a column of rows drawn at 390 design px with stretchy gaps between them. The column
    fills the space under the HUD (or the whole screen) and only scales down when it can't fit. A tap
@@ -243,7 +243,7 @@
     s.after(0.9, () => SFX.tick());
   };
 
-  // ---------------------------------------------------------------- jokers: the WANTED poster
+  // ---------------------------------------------------------------- crew: the WANTED poster
   const PUFFS = [['left:-12px;top:-10px', -18, -12], ['right:-12px;top:-10px', 18, -12], ['left:-12px;bottom:-10px', -18, 12], ['right:-12px;bottom:-10px', 18, 12]]
     .map(([p, x, y]) => `<i class="wp-puff" style="${p};--px:${x}px;--py:${y}px"></i>`).join('');
 
@@ -256,7 +256,7 @@
       <div class="ps-row wp">
         <div class="wp-paper" aria-hidden="true"><i></i></div><i class="wp-fold"></i>
         <div class="wp-h" aria-hidden="true">WANTED</div>
-        <div class="wp-rule">${R.name} joker</div>
+        <div class="wp-rule">${R.name} crew</div>
         <div class="wp-photo">${UI.portrait(j.id)}</div>
         <div class="wp-name" role="heading" aria-level="2">${esc(J.name)}</div>
         <div class="wp-known"><small>KNOWN FOR</small><span class="wp-desc">${J.desc}</span>${now ? `<em>Right now: ${now}</em>` : ''}</div>
@@ -264,14 +264,14 @@
         <i class="wp-tack"></i>${PUFFS}
       </div>
       <i class="ps-gap" style="--g0:12px;--g1:30px"></i>
-      <div class="ps-row lu"><div class="lu-cap"><b>Firing order</b>slot 1 goes first &middot; put &times;Mult jokers last</div><i class="lu-light"></i><div class="lu-row" role="list" aria-label="Firing order"></div></div>
+      <div class="ps-row lu"><div class="lu-cap"><b>Work order</b>slot 1 goes first &middot; put &times;Mult crew last</div><i class="lu-light"></i><div class="lu-row" role="list" aria-label="Work order"></div></div>
       <i class="ps-gap" style="--g0:10px;--g1:22px"></i>
       <div class="ps-row jk-keys">
         <button class="ps-cream" data-act="left" aria-label="Move left">${ARROW('M15 5l-7 7 7 7')}</button>
         <button class="ps-red" data-act="sell"><span data-lab>Sell for $${sell}<small>tap twice</small></span></button>
         <button class="ps-cream" data-act="right" aria-label="Move right">${ARROW('M9 5l7 7-7 7')}</button>
       </div>
-      <i class="ps-push" style="--g0:14px"></i>`, { where: 'full', label: `${J.name}, ${R.name.toLowerCase()} joker`, repeat: 1.6, ready: 0.6 });
+      <i class="ps-push" style="--g0:14px"></i>`, { where: 'full', label: `${J.name}, ${R.name.toLowerCase()} crew`, repeat: 1.6, ready: 0.6 });
     const row = $('.lu-row', s.m), light = $('.lu-light', s.m), L = $('[data-act="left"]', s.m), Rt = $('[data-act="right"]', s.m);
     function lineup(moved) {
       const k = S.jokers.findIndex((x) => x.uid === uid), had = document.activeElement;
@@ -323,6 +323,8 @@
     sonar: { sound: 'sonar', note: "You tap the middle of the square. Doesn't use a dig.", cells: [0, 'flag', 0, 0, 0, 0, 'flag', 0, 0] },
     dynamite: { face: '#a8321f', sound: 'lit', note: "You tap the middle of the square. Doesn't use a dig.", cells: ['open', 'mine', 'open', 'open', 'blast', 'open', 'open', 'open', 'mine'] },
     spade: { face: '#7a4e2c', sound: 'spade', note: 'Works at once, on this field only.', cells: null },
+    detector: { face: '#3d6b45', sound: 'sonar', note: 'Works at once, after your first dig. Finds mines anywhere on the field.', cells: [0, 'flag', 0, 0, 0, 0, 0, 0, 'flag'] },
+    canary: { face: '#b8860b', sound: 'spade', note: 'Works at once, on this field only.', cells: [0, 0, 0, 0, 'mine', 0, 0, 0, 0] },
   };
   const SCREWS = '<i class="sonar-screw" style="left:50%;top:10px"></i><i class="sonar-screw" style="left:50%;top:auto;bottom:0;margin-bottom:5px"></i>'
     + '<i class="sonar-screw" style="left:10px;top:50%"></i><i class="sonar-screw" style="left:auto;right:0;margin-right:5px;top:50%"></i>';
@@ -445,7 +447,7 @@
     ['#e8642e', art('plunger'), 'Detonate when done', 'Each right flag goes off for +1 Mult. Each wrong one costs 2.', -10, 0.6],
     ['#c8352a', TRI + art('bomb', 'hp-bomb'), 'Dig up a mine, lose a fuse', "Lose all 3 and the run ends. You never need to guess: there's always a safe move.", 12, -0.7],
     ['#7a3fb0', art('bag'), 'The mines are yours', 'Your map picks your starting bag, and every field buries the whole bag.', -9, 0.5],
-    ['#b06a1c', art('coin'), 'Shop between fields', 'Take a voucher, open a pack or buy a joker. The shop menu has supplies and selling.', -11, 0.6],
+    ['#b06a1c', art('coin'), 'Shop between fields', 'Take a voucher, open a pack or hire crew. The shop menu has supplies and selling.', -11, 0.6],
     ['#2b2a3a', art('trophy'), '3 fields an ante, 8 antes', 'The third field of each ante is a boss with its own rule.', 10, -0.4],
   ];
 
@@ -686,7 +688,7 @@
     let ticket = '';
     if (r) {
       const n = (r.jokers || []).length;
-      ticket = `${art('map')}<span><small>On the line</small><b>${esc(ML.mapFor(r.map).name)} &middot; Ante ${r.ante}</b>$${ML.fmt(r.money || 0)} &middot; ${n} joker${n === 1 ? '' : 's'} &middot; ${many((r.bag || []).length, 'mine')}</span>`;
+      ticket = `${art('map')}<span><small>On the line</small><b>${esc(ML.mapFor(r.map).name)} &middot; Ante ${r.ante}</b>$${ML.fmt(r.money || 0)} &middot; ${n} crew &middot; ${many((r.bag || []).length, 'mine')}</span>`;
     }
     confirmBlast({ zone: 'Blasting zone', q: 'Replace saved run?', p: `Starting <b>${esc(mapName)}</b> will replace your current run.`, ticket,
       label: 'REPLACE RUN', key: 'Keep my run', fire: launch, onClose });

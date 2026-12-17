@@ -127,6 +127,12 @@
     el.textContent = text;
     el.style.left = x + 'px'; el.style.top = y + 'px';
     document.body.appendChild(el);
+    // Near a screen edge, keep the whole word on screen (measured only there, so busy chains stay cheap).
+    const vw = document.documentElement.clientWidth;
+    if (x < 110 || x > vw - 110) {
+      const half = el.offsetWidth * 0.6 + 6;
+      if (half * 2 < vw) el.style.left = Math.min(Math.max(x, half), vw - half) + 'px';
+    }
     const rise = opts.rise == null ? 46 : opts.rise;
     const d = FX.dur(opts.dur || 900);
     const a = el.animate([

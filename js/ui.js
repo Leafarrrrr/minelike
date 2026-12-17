@@ -207,9 +207,10 @@
     b.classList.toggle('ready', can && !detArm && (F.digsLeft === 0 || E.safeLeft(F) === 0));
     setText($('.det-label', b), detArm && can ? 'Tap again' : 'Detonate');
   }
-  const jester = `<svg viewBox="0 0 32 28" aria-hidden="true" fill="currentColor">
-    <path d="M6 19Q6 12 3 10Q9 8 12 14Q12 4 23 3Q18 8 20 15Q24 10 29 13Q25 15 25 19Z"/>
-    <rect x="6" y="21" width="19" height="4" rx="2"/><circle cx="2" cy="10" r="2"/><circle cx="24" cy="3" r="2"/><circle cx="30" cy="13" r="2"/>
+  // An empty crew slot shows a hard hat waiting for someone to wear it.
+  const jester = `<svg viewBox="0 0 24 20" aria-hidden="true" fill="currentColor">
+    <path d="M3.4 14.4a8.6 8.6 0 0 1 17.2 0z"/><rect x="1.2" y="13.6" width="21.6" height="3.6" rx="1.8"/>
+    <rect x="10.6" y="4.2" width="2.8" height="8.6" rx="1.2" opacity=".45"/>
   </svg>`;
   UI.renderDock = function () {
     const S = UI.S; if (!S) return;
@@ -521,6 +522,8 @@
       return;
     }
     const ev = E.useTool(S, k);
+    if (ev && ev.err === 'first') { UI.toast('Dig first, then use the ' + ML.GOODS[t.id].name + '.'); return; }
+    if (ev && ev.err === 'none') { UI.toast('No hidden mines left for the ' + ML.GOODS[t.id].name + ' to find.'); return; }
     if (!ev || ev.err) return;
     await UI.play(ev, {});
     after();
@@ -746,6 +749,7 @@
           renderFuses(S.fuses);
           UI.toast(S.fuses > 0 ? `Boom! A fuse burnt out. ${S.fuses} left.` : 'Boom! That was your last fuse.', 'warn', 3000);
         } else if (e.saved === 'steel') UI.toast('A Steel mine. No fuse lost.', 'gold');
+        else if (e.saved === 'canary') { FX.float('Canary!', c.x, c.y - 30, 'money'); UI.toast('The canary sang in time. No fuse lost.', 'gold'); }
         else if (e.saved === 'insurance') { kick(jokerElById('insurance'), JFIRE, 420); UI.toast('Insurance paid out. No fuse lost.', 'gold'); }
         await wait(520);
         break;
@@ -762,6 +766,18 @@
       case 'tool': {
         const c = e.i != null ? centreOf(e.i) : FX.centre($('#tools'));
         if (e.id === 'spade') { SFX.spade(); FX.pop($('#digs'), 'bump'); FX.float('+1 dig', c.x, c.y - 20, 'chips'); renderDigs(); await wait(250); }
+        else if (e.id === 'canary') {
+          SFX.spade(); FX.pop($('#fuses'), 'bump'); FX.float('Canary on watch', c.x, c.y - 20, 'money');
+          UI.toast('The next mine you dig up on this field costs no fuse.', 'gold'); await wait(250);
+        } else if (e.id === 'detector') {
+          SFX.sonar();
+          for (const j of e.sure) { const p = centreOf(j); FX.ring(p.x, p.y, '#b2ff59', 60, 0.55, 5); }
+          await wait(280);
+          for (const j of e.sure) paintTile(j, { fresh: true });
+          SFX.flag(true);
+          UI.toast(`The detector found ${e.sure.length} mine${e.sure.length > 1 ? 's' : ''}. They're flagged for sure.`, 'gold');
+          await wait(300);
+        }
         else if (e.id === 'probe') { SFX.probe(); FX.ring(c.x, c.y, '#ffffff', 40, 0.35, 4); await wait(200); }
         else if (e.id === 'sonar') {
           SFX.sonar();

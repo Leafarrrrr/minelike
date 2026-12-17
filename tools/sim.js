@@ -11,13 +11,13 @@ const NOSHOP = process.argv.includes('--noshop');
 
 const JOKER_PREF = ['chain', 'sapper', 'shovel', 'squad', 'nitro', 'daredevil', 'collector', 'bearer', 'highroller', 'tally', 'lastgasp',
   'cartographer', 'echo', 'blank', 'prospector', 'steady', 'hoarder', 'corner', 'ones', 'twos', 'gambler', 'insurance', 'glassblower', 'purse', 'minimalist', 'speed'];
-const GOOD_PREF = ['fuse', 'glaze', 'split', 'extra', 'gild', 'survey0', 'spade', 'dynamite', 'survey1', 'survey2', 'charm', 'sonar', 'survey3', 'temper', 'probe', 'survey4', 'survey5', 'survey6'];
+const GOOD_PREF = ['fuse', 'glaze', 'split', 'extra', 'gild', 'survey0', 'spade', 'dynamite', 'canary', 'survey1', 'survey2', 'charm', 'detector', 'sonar', 'survey3', 'temper', 'probe', 'survey4', 'survey5', 'survey6'];
 
 function shop(S) {
   if (NOSHOP) return;
   for (let pass = 0; pass < 3; pass++) {
     const offers = [];
-    S.shop.jokers.forEach((o, k) => { if (!o.sold) offers.push({ kind: 'joker', k, rank: JOKER_PREF.indexOf(o.id) - 4, cost: o.cost, id: o.id }); });
+    S.shop.jokers.forEach((o, k) => { if (!o.sold) offers.push({ kind: 'joker', k, rank: o.type ? GOOD_PREF.indexOf(o.id) : JOKER_PREF.indexOf(o.id) - 4, cost: o.cost, id: o.id }); });
     S.shop.goods.forEach((o, k) => { if (!o.sold) offers.push({ kind: 'good', k, rank: GOOD_PREF.indexOf(o.id), cost: o.cost, id: o.id }); });
     offers.sort((a, b) => a.rank - b.rank);
     let bought = false;

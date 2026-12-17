@@ -1,9 +1,9 @@
 /* Minelike offline cache. The game is fetched fresh when you're online and played from this cache when you're not. */
-const CACHE = 'minelike-v8';
+const CACHE = 'minelike-v9';
 const ART = [
   'bag', 'bomb', 'book', 'cart', 'coin', 'compass', 'dizzy', 'dusk', 'field', 'flag', 'gear', 'gold',
   'j-bearer', 'j-gambler', 'land-glass', 'land-gold', 'land-lucky', 'land-plain', 'land-twin',
-  'logo', 'lost', 'map', 'mole', 'moon', 'pack-mine', 'pack-tool', 'paws', 'phone', 'plunger',
+  'logo', 'lost', 'map', 'mole', 'moon', 'pack-crew', 'pack-dynamite', 'pack-mine', 'pack-survey', 'pack-tool', 'paws', 'phone', 'plunger',
   'shake', 'shop', 'shovel', 'speaker', 'speed', 'stars', 'topo', 'trophy', 'valley', 'voucher', 'wink', 'workshop',
 ];
 const FILES = [

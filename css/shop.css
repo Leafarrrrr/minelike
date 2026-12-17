@@ -114,16 +114,16 @@ body:has(.modal.shop) #toasts { top: auto; bottom: max(15%, calc(env(safe-area-i
 .sp-voucher.sp-on { transform: translateY(-3%) scale(1.025); }
 .shop .sp-packet { position: relative; width: 100%; height: 100%; align-items: start; }
 .shop .sp-packet > img { width: 84%; height: 96%; filter: drop-shadow(0 4px 0 #220b20c9); }
-.shop .sp-packet:not(:disabled) > img { animation: spHover 3.5s ease-in-out infinite; }
-.shop .sp-pack:nth-child(2) .sp-packet > img { animation-delay: -1.4s; }
+.shop .sp-packet:not(:disabled) > :is(img, .sp-holo) { animation: spHover 3.5s ease-in-out infinite; }
+.shop .sp-pack:nth-child(2) .sp-packet > :is(img, .sp-holo) { animation-delay: -1.4s; }
 .sp-packet:not(:disabled)::after {
   position: absolute; content: ''; width: 8%; aspect-ratio: .8; top: 14%; right: 16%;
   background: #fffde2; pointer-events: none; animation: twinkle 2.6s ease-in-out infinite both;
   clip-path: polygon(50% 0,65% 38%,100% 50%,65% 62%,50% 100%,35% 62%,0 50%,35% 38%);
 }
 .sp-pack:nth-child(2) .sp-packet::after { animation-delay: .82s; top: 54%; right: 25%; }
+.sp-pack.sp-on .sp-packet > :is(img, .sp-holo) { animation: spSway 1.5s ease-in-out infinite; }
 .sp-pack.sp-on .sp-packet > img {
-  animation: spSway 1.5s ease-in-out infinite;
   filter: drop-shadow(0 0 6px #fff7c8) drop-shadow(0 4px 0 #220b20c9);
 }
 .sp-stock.sp-on .sp-card {
@@ -319,6 +319,97 @@ body:has(.modal.shop) #toasts { top: auto; bottom: max(15%, calc(env(safe-area-i
 .shop .sp-ghost .sp-card { width: 100%; height: 100%; margin: 0; }
 .sp-ghostrow { position: absolute; z-index: 2; pointer-events: none; }
 
+/* A tool on the counter: a stitched canvas tag with a brass porthole, so it never reads as crew. */
+.shop .sp-card.sp-kit {
+  --dye: #5b2a7a; color: #4a2c10;
+  border-radius: calc(2.3 * var(--u)) calc(2.3 * var(--u)) calc(5.4 * var(--u)) calc(5.4 * var(--u));
+  background:
+    repeating-linear-gradient(0deg, #0000 0 2px, #5a3a1418 2px 3px),
+    repeating-linear-gradient(90deg, #0000 0 2px, #fff3 2px 3px),
+    radial-gradient(90% 70% at 30% 12%, #f3e6bf, #0000 70%),
+    linear-gradient(#dcc797, #bfa56f);
+  box-shadow: 0 0 0 2.5px #220e1a, 0 4px #7a5a2a, 0 8px #200d19, 0 10px 8px #15071377;
+}
+.sp-card.sp-kit::before { inset: 4.5%; border: 2px dashed #6b4a22; border-radius: inherit; opacity: .7; }
+.sp-card.sp-kit::after { display: none; }
+.shop .sp-stock.sp-on .sp-card.sp-kit { box-shadow: 0 0 0 2.5px #220e1a, 0 0 0 5.5px #ffe066, 0 4px #7a5a2a, 0 8px #200d19, 0 12px 22px #ffd34a66; }
+.sp-kit .sp-index { color: #fff3d6; background: #6a3a8e; border-color: #3b1d52; }
+.sp-eyelet {
+  position: absolute; left: 50%; top: 3.2%; z-index: 2; width: 12%; aspect-ratio: 1; translate: -50% 0; border-radius: 50%;
+  background: radial-gradient(circle, #2b1a10 0 30%, #f6d77a 33%, #c99a3a 62%, #7a5414 80%); box-shadow: 0 0 0 1.5px #2b101c, 0 1px 0 #fff6;
+}
+.sp-port {
+  position: absolute; left: 50%; top: 12.5%; width: 52%; aspect-ratio: 1; translate: -50% 0; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 34% 28%, #fff6c8, #f2c14e 40%, #b07a22 78%, #7a4a14); border: 2.5px solid #2b101c; box-shadow: 0 3px 0 #2b101c;
+}
+.sp-port::before {
+  content: ''; position: absolute; inset: 13%; border-radius: 50%; border: 2px solid #2b101c;
+  background: radial-gradient(circle at 50% 40%, #9c63c8, #4a2266 70%, #2c1240); box-shadow: inset 0 4px 8px #000a;
+}
+.sp-port::after { content: ''; position: absolute; left: 26%; top: 20%; width: 26%; height: 13%; border-radius: 50%; background: #ffffff38; transform: rotate(-30deg); }
+.sp-port .ic { position: relative; z-index: 1; width: 50%; height: 50%; color: #f2e4ff; filter: drop-shadow(0 2px 0 #1a0b24); }
+.sp-plate {
+  position: absolute; left: 8%; right: 8%; top: 56.8%; height: 14%; display: grid; place-items: center; border-radius: calc(1.6 * var(--u));
+  background: linear-gradient(#8a4bb4, #5a287f); border: 2px solid #2b101c; color: #fff3d0; box-shadow: inset 0 1.5px 0 #c99ae8, 0 2px 0 #2b101c;
+  font-size: calc(4.6 * var(--u)); text-shadow: 0 1.5px #2b0d3a; white-space: nowrap;
+}
+.sp-plate.sp-long { font-size: calc(3.6 * var(--u)); }
+.sp-plate::before, .sp-plate::after {
+  content: ''; position: absolute; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff6c8, #c9a24a 50%, #6b4a1a); box-shadow: 0 0 0 1px #2b101c;
+}
+.sp-plate::before { left: 5%; }
+.sp-plate::after { right: 5%; }
+.sp-kit .sp-rule { color: #4a2c10; }
+.sp-kit .sp-rule strong { color: #6a2a9e; }
+.sp-kit .sp-rule::before, .sp-kit .sp-rule::after { display: none; }
+
+/* A survey on the counter: a printed field map with the number it levels up. */
+.sp-card.sp-sv { --dye: #1d6b3a; --ink: #184a2a; --ribbon: #2f9a4f; }
+.sp-sv-tile {
+  position: absolute; inset: 4% 5.2% auto; height: 59%; display: grid; place-items: center; overflow: hidden;
+  border-radius: 4% 4% 0 0; border: 1px solid var(--dye);
+  background:
+    repeating-radial-gradient(circle at 24% 78%, #0000 0 9px, #ffffff24 9px 10.5px),
+    repeating-radial-gradient(circle at 84% 16%, #0000 0 11px, #ffffff1a 11px 12.5px),
+    radial-gradient(ellipse at 50% 62%, #a8e35e, #4ea83a 62%, #2c7a2f);
+}
+.sp-sv-tile > .ic { width: 50%; height: 50%; transform: rotate(-6deg); filter: drop-shadow(0 3px 0 #1f3d16) drop-shadow(0 6px 4px #0005); }
+.sp-sv-tile i {
+  position: absolute; right: 9%; top: 9%; display: grid; place-items: center; width: 30%; aspect-ratio: 1; border-radius: 50%;
+  font: 400 calc(4.6 * var(--u))/1 var(--pop); font-style: normal; color: #fff7c2; rotate: 12deg;
+  background: radial-gradient(circle at 35% 30%, #ffb35c, #e0532a 60%, #b3331a);
+  box-shadow: 0 0 0 2px #2b101c, 0 3px 0 2px #2b101c; text-shadow: 0 1.5px #6b1a0c;
+}
+.sp-sv .sp-index { color: #fff6d6; background: #2f8a4a; border-color: #184a2a; }
+
+/* Jumbo and Mega packs carry a badge; Mega gets a holo sheen across its foil. */
+.sp-size {
+  position: absolute; left: 3%; top: 2%; z-index: 2; pointer-events: none; rotate: -9deg;
+  padding: .24em .5em .18em; border-radius: .45em; color: #3b1a05; text-align: center;
+  font: 400 calc(4.4 * var(--u))/1 var(--pop); letter-spacing: .05em; text-transform: uppercase;
+  background: linear-gradient(#fff3a0, #ffc22e 55%, #f08a0c); box-shadow: 0 0 0 2px #2b101c, 0 3px 0 2px #2b101c;
+}
+.sp-size small { display: block; margin-top: .14em; font: 800 .5em/1 Rubik, sans-serif; letter-spacing: .02em; text-transform: none; }
+.sp-mega .sp-size { color: #fff; background: linear-gradient(#ff8ad8, #c53aa8 55%, #7a2bbf); text-shadow: 0 1.5px #3a0c3a; }
+.sp-holo {
+  position: absolute; left: 8%; top: 0; width: 84%; height: 96%; pointer-events: none; overflow: hidden;
+  -webkit-mask: var(--art) center / contain no-repeat; mask: var(--art) center / contain no-repeat;
+}
+.sp-holo::before {
+  content: ''; position: absolute; inset: 0 -100%;
+  background: linear-gradient(105deg, #0000 38%, #ffffffa8 46%, #fff0 53%, #0000 60%);
+  animation: spSheen 3s ease-in-out infinite;
+}
+.sp-mega .sp-holo::before {
+  background: linear-gradient(105deg, #0000 28%, #ff6ad57a 36%, #ffe66aa8 43%, #8affd6b0 50%, #6aa8ff96 57%, #c06aff70 63%, #0000 70%);
+  animation-duration: 2.4s;
+}
+.shop .sp-mega .sp-packet > img { filter: drop-shadow(0 0 6px #ff9be6aa) drop-shadow(0 4px 0 #220b20c9); }
+.sp-jumbo .sp-packet > :is(img, .sp-holo) { scale: 1.04; }
+.sp-mega .sp-packet > :is(img, .sp-holo) { scale: 1.07; }
+@keyframes spSheen { 0% { transform: translateX(-34%); } 55%, 100% { transform: translateX(34%); } }
+
 .sp-actions { grid-row: 8; display: grid; grid-template-columns: 43fr 54fr; gap: 3.6cqw; padding: 0 .35cqw; }
 .shop .sp-actions .sp-key { background: linear-gradient(#854357,#713648); }
 .shop .sp-key.sp-go {
@@ -396,7 +487,10 @@ body:has(.modal.shop) #toasts { top: auto; bottom: max(15%, calc(env(safe-area-i
 /* Booster pack: it flies to the middle, shakes three times, rips, and deals three cards face down. */
 .sp-burst { position: absolute; inset: 0; z-index: 6; overflow: hidden; --pack: #1b5ea8; --glow: #5aeaff; --charge: 0; }
 .sp-burst.sp-tool { --pack: #7a2fb0; --glow: #ff9bfa; }
-.sp-vig { position: absolute; inset: 0; background: radial-gradient(ellipse 90% 62% at 50% 45%, var(--pack), #1a0b25f4 64%, #10061afa); }
+.sp-burst.sp-survey { --pack: #16793f; --glow: #a6ff9e; }
+.sp-burst.sp-joker { --pack: #a3202b; --glow: #ffd166; }
+.sp-burst.sp-dynamite { --pack: #6a1424; --glow: #ff6a4d; }
+.sp-vig { position: absolute; inset: 0; background: radial-gradient(ellipse 90% 62% at 50% 45%, var(--pack), #1a0b25f4 64%, #10061afa); transition: opacity .3s; }
 .sp-rays {
   position: absolute; left: 50%; top: 45%; width: max(150cqw, 96cqh); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
   background: repeating-conic-gradient(from 0deg, #ffffff2b 0deg 6deg, transparent 6deg 18deg);
@@ -436,10 +530,48 @@ body:has(.modal.shop) #toasts { top: auto; bottom: max(15%, calc(env(safe-area-i
   z-index: 2; transform: translate(var(--x), calc(var(--y) - 10%)) rotate(0deg) scale(1.1);
 }
 .sp-picking .sp-pc[aria-pressed=false] { filter: brightness(.66) saturate(.75); }
+/* Jumbo and Mega: five cards in two rows, three over two. */
+.sp-five .sp-fan { top: 21%; height: 48%; }
+.shop .sp-five .sp-pc { --cw: min(25.5cqw, 13.6cqh); }
+.sp-five .sp-pc[data-pick="0"] { --x: -104%; --y: -51%; --r: -6deg; }
+.sp-five .sp-pc[data-pick="1"] { --x: 0%; --y: -56%; --r: 0deg; }
+.sp-five .sp-pc[data-pick="2"] { --x: 104%; --y: -51%; --r: 6deg; }
+.sp-five .sp-pc[data-pick="3"] { --x: -54%; --y: 55%; --r: -3deg; }
+.sp-five .sp-pc[data-pick="4"] { --x: 54%; --y: 55%; --r: 3deg; }
+.sp-five .sp-say { top: 69%; }
+/* A Mega pack's first pick leaves a "Kept" gap; cards you can't take right now are greyed. */
+.shop .sp-pc.sp-taken { pointer-events: none; }
+.sp-pc.sp-taken .sp-pc-in { visibility: hidden; }
+.sp-pc.sp-taken::after {
+  content: 'Kept'; position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit;
+  border: 2.5px dashed #ffe9a866; background: #12081a55; color: #ffe9a8cc;
+  font: 400 calc(var(--cw) * .16)/1 var(--pop); letter-spacing: .04em; text-shadow: 0 2px #12081a;
+}
+.sp-pc.sp-nope .sp-face { filter: grayscale(.85) brightness(.7); }
+.sp-say small.sp-why { color: #ff8f7a; }
+.sp-hide .sp-pc:not([aria-pressed=true]) { opacity: 0; transition: opacity .22s; }
+.sp-burst .sp-pc { transition: transform .36s var(--spring), filter .25s, opacity .3s; }
+/* Crew in a pack show their portrait; charges carry a hazard band. */
+.sp-crewpc .sp-medal { width: 76%; aspect-ratio: 1.06; border-radius: 14%; overflow: hidden; background: #2b101c; }
+.sp-crewpc .sp-medal .jk-art { border-radius: inherit; }
+.sp-chargepc .sp-face::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 6.5%;
+  background: repeating-linear-gradient(-45deg, #ffd23f 0 6px, #2b101c 6px 12px); box-shadow: 0 1.5px 0 #2b101c;
+}
+.sp-chargepc .sp-medal .ic { width: 62%; height: 62%; }
+/* A charge's price sits at the foot of its card. */
+.sp-catch {
+  margin-top: auto; width: 100%; display: grid; justify-items: center; gap: calc(var(--cw) * .014);
+  padding: calc(var(--cw) * .035) calc(var(--cw) * .03) calc(var(--cw) * .045); border-radius: calc(var(--cw) * .06);
+  background: linear-gradient(#ff6a52, #df3f2d); color: #fff7e4; font: 750 calc(var(--cw) * .082)/1.05 Rubik, sans-serif; text-align: center;
+  box-shadow: 0 0 0 2px #2b101c, inset 0 2px 0 #ffffff40, inset 0 -2px 0 #0000002e;
+}
+.sp-catch em { font: 400 calc(var(--cw) * .068)/1 var(--pop); letter-spacing: .12em; text-transform: uppercase; color: #ffe066; }
+.sp-catch.sp-free { background: linear-gradient(#5fd27f, #2c9a4f); }
 .sp-pc-in { position: absolute; inset: 0; display: block; border-radius: inherit; }
 .sp-face, .sp-back { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
 .sp-face {
-  display: flex; flex-direction: column; align-items: center; gap: calc(var(--cw) * .045);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; gap: calc(var(--cw) * .045);
   padding: calc(var(--cw) * .12) calc(var(--cw) * .08) calc(var(--cw) * .08);
   background: linear-gradient(165deg, #fffef4, #fff2c8 55%, #ffe19b); color: #3d1830;
   box-shadow: 0 0 0 2.5px #2b101c, inset 0 0 0 2px #fffdf2, inset 0 0 0 calc(var(--cw) * .045) var(--foil), 0 5px 0 2px #2b101c, 0 14px 20px #07020bb0;
@@ -529,6 +661,7 @@ body:has(.modal.shop) #toasts { top: auto; bottom: max(15%, calc(env(safe-area-i
 @container (max-aspect-ratio: 44/100) {
   .sp-floor .sp-card { height: 90%; }
   .sp-floor .sp-packet > img { object-position: bottom; }
+  .sp-floor .sp-holo { -webkit-mask-position: bottom; mask-position: bottom; }
 }
 @container (min-aspect-ratio: 54/100) {
   .sp-floor { --bottom: max(3.8cqh, calc(env(safe-area-inset-bottom) + 8px)); }
@@ -541,7 +674,7 @@ body:has(.modal.shop) #toasts { top: auto; bottom: max(15%, calc(env(safe-area-i
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .shop button:not(:disabled):hover { filter: brightness(1.09); }
-  html:not(.calm) .shop .sp-slot:not(.sp-on) .sp-packet:not(:disabled):hover > img { transform: translateY(-2%); }
+  html:not(.calm) .shop .sp-slot:not(.sp-on) .sp-packet:not(:disabled):hover > :is(img, .sp-holo) { transform: translateY(-2%); }
   html:not(.calm) .shop .sp-slot:not(.sp-on) .sp-card:not(:active):hover { transform: translateY(-1.6%); }
 }
 html.calm .modal.shop, html.calm .shop *, html.calm .shop *::after, html.calm .shop *::before {

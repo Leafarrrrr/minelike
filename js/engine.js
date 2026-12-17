@@ -182,6 +182,7 @@
     const type = F.mine[i];
     let fuse = type !== 'steel', saved = '';
     if (type === 'steel') saved = 'steel';
+    else if (F.canary > 0) { F.canary--; fuse = false; saved = 'canary'; }
     else if (!F.insured && E.has(S, 'insurance')) { F.insured = true; fuse = false; saved = 'insurance'; }
     if (fuse) S.fuses = Math.max(0, S.fuses - 1);
     ev.push({ t: 'boom', i, type, fuse, saved, fuses: S.fuses });
@@ -256,6 +257,18 @@
     if (t.id === 'spade') {
       F.digsLeft++; F.digsMax++;
       ev.push({ t: 'tool', id: 'spade' });
+    } else if (t.id === 'canary') {
+      F.canary = (F.canary || 0) + 1;
+      ev.push({ t: 'tool', id: 'canary' });
+    } else if (t.id === 'detector') {
+      if (!F.gen) return { err: 'first' };
+      // Mines nobody has flagged come first; a flagged one can still be confirmed.
+      const hidden = [], flagged = [];
+      for (let j = 0; j < F.N; j++) if (F.mine[j]) { if (F.st[j] === HID) hidden.push(j); else if (F.st[j] === FLAG) flagged.push(j); }
+      if (!hidden.length && !flagged.length) return { err: 'none' };
+      const sure = ML.shuffle(S, hidden).concat(ML.shuffle(S, flagged)).slice(0, 2).sort((a, b) => a - b);
+      for (const j of sure) F.st[j] = SURE;
+      ev.push({ t: 'tool', id: 'detector', sure });
     } else {
       if (!F.gen) return { err: 'first' };
       if (i == null || i < 0 || i >= F.N) return null;
@@ -419,21 +432,28 @@
     }
     return null;
   }
+  // The card row: each slot is crew most of the time, otherwise a tool or a survey. Never the same card twice,
+  // and a reroll never brings back what it just replaced.
+  function rollCard(S, skip) {
+    const type = ML.weighted(S, ML.ROW_WEIGHTS);
+    if (type !== 'joker') {
+      const pool = ML.goodWeights(type).filter(([id]) => !skip.has(id));
+      if (pool.length) { const id = ML.weighted(S, pool); return { id, cost: ML.GOODS[id].cost, sold: false, type }; }
+    }
+    const rar = ML.weighted(S, [[1, ML.RARITY[1].w], [2, ML.RARITY[2].w], [3, ML.RARITY[3].w]]);
+    const free = ML.JOKER_IDS.filter(id => !skip.has(id));
+    const pool = free.filter(id => ML.JOKERS[id].rarity === rar);
+    const id = ML.pick(S, pool.length ? pool : free);
+    return { id, cost: ML.JOKERS[id].cost, sold: false };
+  }
   function fillShop(S) {
     const sh = S.shop;
     const skip = new Set(S.jokers.concat(sh.jokers).map(j => j.id));
-    const debut = S.ante === 1 && S.blind === 0 && !sh.rerolls;
     sh.jokers = [];
     for (let k = 0; k < 2; k++) {
-      let id = debut && ['bearer', 'gambler'][k];
-      if (!id || skip.has(id)) {
-        const rar = ML.weighted(S, [[1, ML.RARITY[1].w], [2, ML.RARITY[2].w], [3, ML.RARITY[3].w]]);
-        const free = ML.JOKER_IDS.filter(id => !skip.has(id));
-        const pool = free.filter(id => ML.JOKERS[id].rarity === rar);
-        id = ML.pick(S, pool.length ? pool : free);
-      }
-      skip.add(id);
-      sh.jokers.push({ id, cost: ML.JOKERS[id].cost, sold: false });
+      const o = rollCard(S, skip);
+      skip.add(o.id);
+      sh.jokers.push(o);
     }
     const goods = ML.GOOD_WEIGHTS.filter(([id]) => !goodIssue(S, id));
     sh.goods = [];
@@ -443,8 +463,9 @@
       sh.goods.push({ id, cost: ML.GOODS[id].cost, sold: false });
     }
   }
-  // One ticket and two fixed packs per stop. A separate seed lets old shops
-  // acquire these without touching the run RNG, existing inventory or sales.
+  E.packCost = (id, size) => ML.PACKS[id].cost + ML.PACK_SIZES[size || 'normal'].extra;
+  // One ticket and two random packs per stop (the first shop of a run always has a Crew Pack).
+  // A separate seed lets old shops acquire these without touching the run RNG, existing inventory or sales.
   E.ensureShop = function (S) {
     const sh = S.shop;
     if (!sh || S.phase !== 'shop') return;
@@ -454,13 +475,15 @@
     }
     if (!sh.packs) {
       const st = { rng: ML.hashSeed(`${S.seed}:${S.ante}:${S.blind}:packs`) };
-      sh.packs = Object.keys(ML.PACKS).map(id => {
-        const P = ML.PACKS[id];
-        const choices = ML.shuffle(st, P.pool.slice()).slice(0, 3);
-        const o = { id, cost: P.cost, sold: false, choices };
-        if (id === 'tool') o.survey = 1 + ML.randInt(st, 4);
-        return o;
-      });
+      const sizes = Object.keys(ML.PACK_SIZES).map(s => [s, ML.PACK_SIZES[s].w]);
+      sh.packs = [];
+      for (let k = 0; k < 2; k++) {
+        const first = k === 0 && S.ante === 1 && S.blind === 0;
+        const types = Object.keys(ML.PACKS).filter(id => !sh.packs.some(p => p.id === id)).map(id => [id, ML.PACKS[id].w]);
+        const id = first ? 'joker' : ML.weighted(st, types);
+        const size = first ? 'normal' : ML.weighted(st, sizes);
+        sh.packs.push({ id, size, cost: E.packCost(id, size), sold: false });
+      }
     }
   };
   E.openShop = function (S) {
@@ -491,6 +514,11 @@
     const packs = S.phase === 'shop' && S.shop && S.shop.packs;
     return packs ? packs.findIndex(p => p.opened && !p.sold) : -1;
   };
+  // What an offer puts in a slot: crew, a tool, or nothing (mines, surveys and charges apply straight away).
+  const fillsSlot = (kind, o) => kind === 'joker' ? (o.type === 'tool' ? 'tools' : o.type ? null : 'jokers')
+    : kind === 'good' ? (ML.GOODS[o.id].kind === 'tool' ? 'tools' : null)
+      : kind === 'pack' ? (o.id === 'tool' ? 'tools' : o.id === 'joker' ? 'jokers' : null) : null;
+  const slotsFull = (S, slots) => slots === 'tools' ? S.tools.length >= C.maxTools : slots === 'jokers' && S.jokers.length >= C.maxJokers;
   E.shopIssue = function (S, kind, k) {
     if (S.phase !== 'shop' || !S.shop) return 'phase';
     const o = offer(S.shop, kind, k);
@@ -498,34 +526,132 @@
     const open = E.pendingPack(S);
     if (open >= 0) return kind === 'pack' && k === open ? 'opened' : 'pending';
     if (kind === 'voucher' && o.id === 'overtime' && S.overtime) return 'gone';
-    if (kind === 'joker' && S.jokers.length >= C.maxJokers) return 'jokers';
-    const tool = kind === 'good' ? ML.GOODS[o.id].kind === 'tool' : kind === 'pack' && o.id === 'tool';
-    if (tool && S.tools.length >= C.maxTools) return 'tools';
+    const slots = fillsSlot(kind, o);
+    if (slotsFull(S, slots)) return slots;
     if (S.money < o.cost) return 'money';
     return kind === 'good' ? goodIssue(S, o.id) : null;
   };
-  // Opening a pack charges for it straight away; the player then has to take one card.
+
+  // ---- Dynamite Pack charges
+  const rareFree = (S) => ML.JOKER_IDS.filter(id => ML.JOKERS[id].rarity === 3 && !S.jokers.some(j => j.id === id));
+  E.chargeOk = function (S, id) {
+    if (id === 'foolsgold') return S.bag.some(m => m.type === 'plain');
+    if (id === 'ticket') return S.jokers.length < C.maxJokers && S.fuses > 1 && rareFree(S).length > 0;
+    if (id === 'copycat') return S.jokers.length > 0;
+    if (id === 'danger') return S.fuses > 1;
+    return !!ML.CHARGES[id];
+  };
+  function hire(S, id) {
+    const J = ML.JOKERS[id];
+    const j = { uid: S.nextUid++, id, cost: J.cost, data: ML.clone(J.data || {}) };
+    S.jokers.push(j); S.seen.jokers[id] = true;
+    return j;
+  }
+  function applyCharge(S, id) {
+    const r = { charge: id };
+    if (id === 'grand') {
+      for (let n = 0; n < S.levels.length; n++) S.levels[n]++;
+    } else if (id === 'foolsgold') {
+      r.changed = [];
+      for (const m of S.bag) if (m.type === 'plain') { m.type = 'gold'; r.changed.push(m.uid); }
+      r.lost = S.money; S.money = 0;
+    } else if (id === 'ticket') {
+      const j = hire(S, ML.pick(S, rareFree(S)));
+      r.uid = j.uid; r.hired = j.id;
+      S.fuses = Math.max(1, S.fuses - 1);
+    } else if (id === 'copycat') {
+      const src = ML.pick(S, S.jokers);
+      const copy = Object.assign(ML.clone(src), { uid: S.nextUid++ });
+      r.fired = S.jokers.filter(j => j !== src).map(j => j.id);
+      r.copied = src.id; r.uid = copy.uid;
+      S.jokers = [src, copy];
+    } else if (id === 'cavein') {
+      r.removed = []; r.added = [];
+      for (let n = 0; n < 2 && S.bag.length > 5; n++) {
+        const m = ML.pick(S, S.bag);
+        S.bag.splice(S.bag.indexOf(m), 1); r.removed.push(m.type);
+      }
+      for (let n = 0; n < 3; n++) {
+        const m = { uid: S.nextUid++, type: ML.pick(S, ML.SPECIAL_MINES) };
+        S.bag.push(m); r.added.push(m.type);
+      }
+    } else if (id === 'danger') {
+      S.fuses = Math.max(1, S.fuses - 1); S.money += 20;
+    }
+    return r;
+  }
+
+  // ---- booster packs: the cards are dealt when you open the pack, from the pack's own seed
+  function rollPack(S, o, k) {
+    const st = { rng: ML.hashSeed(`${S.seed}:${S.ante}:${S.blind}:pack${k}:${o.id}`) };
+    const n = ML.packSize(o).show, out = [];
+    const draw = (entries) => {
+      const left = entries.slice();
+      while (out.length < n && left.length) {
+        const id = ML.weighted(st, left);
+        out.push(id); left.splice(left.findIndex(e => e[0] === id), 1);
+      }
+      return out;
+    };
+    if (o.id === 'mine') return draw(ML.SPECIAL_MINES.map(id => [id, 1]));
+    if (o.id === 'tool' || o.id === 'survey') return draw(ML.goodWeights(o.id));
+    if (o.id === 'dynamite') return draw(Object.keys(ML.CHARGES).filter(id => E.chargeOk(S, id)).map(id => [id, ML.CHARGES[id].w]));
+    const own = new Set(S.jokers.map(j => j.id).concat(S.shop.jokers.filter(x => !x.type && !x.sold).map(x => x.id)));
+    while (out.length < n) {
+      const free = ML.JOKER_IDS.filter(id => !own.has(id) && !out.includes(id));
+      if (!free.length) break;
+      const rar = ML.weighted(st, [[1, ML.RARITY[1].w], [2, ML.RARITY[2].w], [3, ML.RARITY[3].w]]);
+      const pool = free.filter(id => ML.JOKERS[id].rarity === rar);
+      out.push(ML.pick(st, pool.length ? pool : free));
+    }
+    return out;
+  }
+  // Why card i of an open pack can't be taken right now (null if it can).
+  E.pickIssue = function (S, o, i) {
+    if (!o || !o.choices || !Number.isInteger(i) || i < 0 || i >= o.choices.length) return 'choice';
+    if ((o.taken || []).includes(i)) return 'taken';
+    const slots = fillsSlot('pack', o);
+    if (slotsFull(S, slots)) return slots;
+    if (o.id === 'dynamite' && !E.chargeOk(S, o.choices[i])) return 'charge';
+    return null;
+  };
+  E.picksLeft = (o) => !o || o.sold ? 0 : ML.packSize(o).pick - (o.taken || []).length;
+  // Opening a pack charges for it straight away; the player then has to take their pick.
   E.openPack = function (S, k) {
     const why = E.shopIssue(S, 'pack', k);
     if (why) return { ok: false, why };
     const o = S.shop.packs[k];
+    if (!o.choices) o.choices = rollPack(S, o, k);
+    o.taken = o.taken || [];
     S.money -= o.cost; o.opened = true;
     return { ok: true, id: o.id };
   };
   E.pickPack = function (S, k, choice) {
     const o = S.phase === 'shop' && S.shop && offer(S.shop, 'pack', k);
     if (!o || !o.opened || o.sold) return { ok: false, why: 'gone' };
-    const id = Number.isInteger(choice) && o.choices[choice];
-    if (!ML.PACKS[o.id].pool.includes(id)) return { ok: false, why: 'choice' };
+    const why = E.pickIssue(S, o, choice);
+    if (why) return { ok: false, why };
+    const id = o.choices[choice], res = { ok: true, id: o.id, pick: id, choice };
     if (o.id === 'mine') {
-      S.bag.push({ uid: S.nextUid++, type: id });
+      const m = { uid: S.nextUid++, type: id };
+      S.bag.push(m); res.uid = m.uid;
+    } else if (o.id === 'tool') {
+      const t = { uid: S.nextUid++, id };
+      S.tools.push(t); res.uid = t.uid;
+      if (o.survey != null) { S.levels[o.survey]++; res.n = o.survey; res.level = S.levels[o.survey]; } // packs saved before Survey Packs
+    } else if (o.id === 'survey') {
+      const G = ML.GOODS[id];
+      S.levels[G.n]++; res.n = G.n; res.level = S.levels[G.n];
+    } else if (o.id === 'joker') {
+      res.uid = hire(S, id).uid;
     } else {
-      if (S.tools.length >= C.maxTools) return { ok: false, why: 'tools' };
-      S.tools.push({ uid: S.nextUid++, id });
-      S.levels[o.survey]++;
+      Object.assign(res, applyCharge(S, id));
     }
-    o.pick = id; o.sold = true;
-    return { ok: true, id: o.id, pick: id };
+    o.taken = (o.taken || []).concat(choice); o.pick = id;
+    // Done once every pick is made, or when nothing left in the pack can be taken.
+    if (E.picksLeft(o) <= 0 || o.choices.every((_, i) => E.pickIssue(S, o, i))) o.sold = true;
+    res.done = !!o.sold; res.left = E.picksLeft(o);
+    return res;
   };
   // Packs can still be bought in one call (the sim and tests use this); a bad pick costs nothing.
   E.buy = function (S, kind, k, choice) {
@@ -533,9 +659,11 @@
     if (why && why !== 'opened') return { ok: false, why };
     const o = offer(S.shop, kind, k);
     if (kind === 'pack') {
-      const id = Number.isInteger(choice) && o.choices[choice];
-      if (!ML.PACKS[o.id].pool.includes(id)) return { ok: false, why: 'choice' };
-      if (!o.opened) E.openPack(S, k);
+      if (!o.opened) {
+        const peek = { id: o.id, size: o.size, choices: o.choices || rollPack(S, o, k), taken: [] };
+        if (E.pickIssue(S, peek, choice)) return { ok: false, why: 'choice' };
+        E.openPack(S, k);
+      }
       return E.pickPack(S, k, choice);
     }
     if (why) return { ok: false, why };
@@ -544,14 +672,14 @@
       if (o.id === 'overtime') S.overtime = true;
       else if (o.id === 'tuition') { S.levels[1]++; S.levels[2]++; }
       else return { ok: false, why: 'gone' };
-    } else if (kind === 'joker') {
-      const J = ML.JOKERS[o.id];
-      const j = { uid: S.nextUid++, id: o.id, cost: o.cost, data: ML.clone(J.data || {}) };
-      S.jokers.push(j); S.seen.jokers[o.id] = true; res.uid = j.uid;
+    } else if (kind === 'joker' && !o.type) {
+      res.uid = hire(S, o.id).uid;
     } else {
       const G = ML.GOODS[o.id];
+      res.type = G.kind;
       if (G.kind === 'tool') {
-        S.tools.push({ uid: S.nextUid++, id: o.id });
+        const t = { uid: S.nextUid++, id: o.id };
+        S.tools.push(t); res.uid = t.uid;
       } else if (G.kind === 'fuse') {
         S.fuses++;
       } else if (G.kind === 'mine') {
@@ -566,7 +694,7 @@
           } else { m.type = G.to; res.changed = m.uid; }
         }
       } else if (G.kind === 'survey') {
-        S.levels[G.n]++; res.level = S.levels[G.n];
+        S.levels[G.n]++; res.n = G.n; res.level = S.levels[G.n];
       }
     }
     S.money -= o.cost; o.sold = true;
@@ -627,7 +755,8 @@
     const nb = SV.neighbours(F.W, F.H);
     const d = SV.deduce(E.view(F));
     if (d.mines.length) return { a: 'flags', cells: d.mines };
-    const spade = S.tools.findIndex(t => t.id === 'spade');
+    const spade = S.tools.findIndex(t => t.id === 'spade' || t.id === 'canary'
+      || (t.id === 'detector' && F.st.some((s, j) => F.mine[j] && (s === HID || s === FLAG))));
     const locked = E.rules(S).toolsLocked;
     if (spade >= 0 && !locked) return { a: 'tool', k: spade };
     if (!E.safeLeft(F)) return { a: 'detonate' };

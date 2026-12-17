@@ -1,4 +1,4 @@
-/* Minelike - game data: rules, mine types, jokers, bosses and shop goods. No DOM. */
+/* Minelike - game data: rules, mine types, crew (called jokers in the code), bosses and shop goods. No DOM. */
 (function (ML) {
   'use strict';
 
@@ -53,7 +53,7 @@
   ML.numBase = (n) => n === 0 ? 1 : n;
   ML.NUM_NAMES = ['Blanks', '1s', '2s', '3s', '4s', '5s', '6s', '7s', '8s'];
 
-  // ---------------------------------------------------------------- jokers
+  // ---------------------------------------------------------------- crew (players see "Crew"; the code keeps the name jokers so saves still load)
   // Hooks the engine calls:
   //   tile(c)  a tile opened: c = { S, F, i, n, edge, chips } -> return new chips (may add to F.bonusMult)
   //   dig(c)   a dig finished: c = { S, F, opened, chips } -> return new chips for that dig
@@ -215,9 +215,35 @@
     overtime: { name: 'Overtime', cost: 10, desc: '+1 dig on every field' },
     tuition: { name: 'Field School', cost: 5, desc: '+1 level to 1s and 2s' },
   };
+  ML.SPECIAL_MINES = ML.MINE_ORDER.filter(id => id !== 'plain');
+
+  // Booster packs. Two random ones in every shop. Open one and you must take your pick before you shop on.
   ML.PACKS = {
-    mine: { name: 'Mine Pack', cost: 4, pool: ML.MINE_ORDER.filter(id => id !== 'plain') },
-    tool: { name: 'Tool Pack', cost: 5, pool: ['probe', 'sonar', 'dynamite', 'spade'] },
+    mine: { name: 'Mine Pack', art: 'pack-mine', cost: 4, w: 4, one: 'special mine', many: 'special mines' },
+    tool: { name: 'Tool Pack', art: 'pack-tool', cost: 4, w: 4, one: 'tool', many: 'tools' },
+    survey: { name: 'Survey Pack', art: 'pack-survey', cost: 4, w: 4, one: 'survey', many: 'surveys' },
+    joker: { name: 'Crew Pack', art: 'pack-crew', cost: 6, w: 2, one: 'crew member', many: 'crew members' },
+    dynamite: { name: 'Dynamite Pack', art: 'pack-dynamite', cost: 6, w: 1, one: 'charge', many: 'charges' },
+  };
+  // Bigger packs cost more: Jumbo shows 5 cards, Mega shows 5 and you keep 2.
+  ML.PACK_SIZES = {
+    normal: { name: '', show: 3, pick: 1, extra: 0, w: 8 },
+    jumbo: { name: 'Jumbo', show: 5, pick: 1, extra: 2, w: 4 },
+    mega: { name: 'Mega', show: 5, pick: 2, extra: 4, w: 1 },
+  };
+  ML.packSize = o => ML.PACK_SIZES[(o && o.size) || 'normal'] || ML.PACK_SIZES.normal;
+
+  // The two cards on the counter: mostly crew, sometimes a tool or a survey.
+  ML.ROW_WEIGHTS = [['joker', 20], ['tool', 4], ['survey', 4]];
+
+  // Dynamite Pack charges: big effects, each with a catch. blurb is the good part, catch the price ('' = none).
+  ML.CHARGES = {
+    grand: { name: 'Grand Survey', icon: 'grand', w: 1, blurb: 'Every number +1 level', catch: '', desc: 'Level up every number, blanks to 8s.' },
+    foolsgold: { name: 'Fool\u2019s Gold', icon: 'nugget', w: 3, blurb: 'Plain mines turn Gold', catch: 'Money to $0', desc: 'Every plain mine in your bag turns Gold. Your money drops to $0.' },
+    ticket: { name: 'Golden Ticket', icon: 'ticket', w: 2, blurb: 'Hire a Rare crew', catch: '\u22121 fuse', desc: 'Hire a random Rare crew member. You lose 1 fuse.' },
+    copycat: { name: 'Copycat', icon: 'copycat', w: 3, blurb: 'Copy a random crew', catch: 'The rest leave', desc: 'Copy one of your crew at random. The rest of your crew leave.' },
+    cavein: { name: 'Cave-in', icon: 'cavein', w: 3, blurb: '+3 special mines', catch: '\u22122 random mines', desc: 'Lose 2 random mines from your bag. Gain 3 random special mines.' },
+    danger: { name: 'Danger Pay', icon: 'danger', w: 3, blurb: 'Get $20', catch: '\u22121 fuse', desc: 'You lose 1 fuse and get $20.' },
   };
 
   // kind: 'tool' goes into a tool slot; 'fuse' heals now; 'mine' changes your bag now; 'survey' levels up a number now.
@@ -226,6 +252,8 @@
     sonar: { kind: 'tool', name: 'Sonar', cost: 4, icon: 'sonar', desc: 'Every mine in a 3x3 square gets a sure flag.' },
     dynamite: { kind: 'tool', name: 'Dynamite', cost: 5, icon: 'dynamite', desc: 'Blast a 3x3 square: its mines go off for you, the rest opens.' },
     spade: { kind: 'tool', name: 'Spade', cost: 3, icon: 'shovel', desc: '+1 dig on this field.' },
+    detector: { kind: 'tool', name: 'Metal Detector', cost: 4, icon: 'detector', desc: 'Two mines you haven\u2019t found yet get sure flags. Use it after your first dig.' },
+    canary: { kind: 'tool', name: 'Canary', cost: 3, icon: 'canary', desc: 'The next mine you dig up on this field costs no fuse.' },
     fuse: { kind: 'fuse', name: 'Spare Fuse', cost: 4, icon: 'fuse', desc: 'Get back 1 fuse.' },
     gild: { kind: 'mine', name: 'Gild', cost: 4, icon: 'gold', to: 'gold', desc: 'Turn a plain mine in your bag into a Gold mine.' },
     glaze: { kind: 'mine', name: 'Glaze', cost: 6, icon: 'glass', to: 'glass', desc: 'Turn a plain mine in your bag into a Glass mine.' },
@@ -242,8 +270,9 @@
     };
   }
   ML.GOOD_WEIGHTS = [
-    ['probe', 6], ['sonar', 5], ['dynamite', 5], ['spade', 6], ['fuse', 4],
+    ['probe', 6], ['sonar', 5], ['dynamite', 5], ['spade', 6], ['detector', 5], ['canary', 5], ['fuse', 4],
     ['gild', 6], ['glaze', 5], ['temper', 3], ['charm', 4], ['split', 3], ['defuse', 3], ['extra', 8],
     ['survey0', 3], ['survey1', 4], ['survey2', 4], ['survey3', 3], ['survey4', 2], ['survey5', 1], ['survey6', 1],
   ];
+  ML.goodWeights = kind => ML.GOOD_WEIGHTS.filter(([id]) => ML.GOODS[id].kind === kind);
 })(window.ML = window.ML || {});

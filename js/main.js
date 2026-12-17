@@ -117,16 +117,16 @@
       const mb = document.querySelector('.modal-back');
       if (mb) {
         if (S.phase === 'shop') {
-          const pick = mb.querySelector('.sp-ready [data-pick]');
+          const pick = mb.querySelector('.sp-ready [data-pick]:not(:disabled):not(.sp-nope)');
           if (pick) {
             pick.click(); await FX.wait(30);
             const take = mb.querySelector('[data-take]:not(:disabled)');
             if (take) take.click();
-            await FX.wait(900); return true;
+            await FX.wait(1100); return true;
           }
           if (mb.querySelector('.sp-burst')) { mb.querySelector('.sp-burst').click(); await FX.wait(200); return true; }
-          const k = S.shop.jokers.findIndex(o => !o.sold && S.money >= o.cost);
-          const card = k >= 0 && S.jokers.length < C.maxJokers && mb.querySelector(`[data-sel="joker:${k}"]:not([disabled])`);
+          const k = S.shop.jokers.findIndex((o, i) => !E.shopIssue(S, 'joker', i));
+          const card = k >= 0 && mb.querySelector(`[data-sel="joker:${k}"]:not([disabled])`);
           if (card) {
             card.click(); await FX.wait(30);
             const buy = mb.querySelector(`.sp-on [data-buy="joker:${k}"]`);
